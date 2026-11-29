@@ -155,9 +155,9 @@
             <el-table-column label="策略名称" prop="name" align="center" min-width="160" show-overflow-tooltip />
             <el-table-column label="插件 Code" prop="code" align="center" min-width="150" show-overflow-tooltip />
             <el-table-column label="版本" prop="version" align="center" min-width="80" />
-            <el-table-column label="参数示例" prop="paramsExample" align="center" min-width="180" show-overflow-tooltip>
+            <el-table-column label="参数 Schema" prop="parameters" align="center" min-width="220" show-overflow-tooltip>
               <template #default="scope">
-                <el-text class="params-example">{{ JSON.stringify(scope.row.paramsExample || {}, null, 2) }}</el-text>
+                {{ scope.row.parameters?.length ? scope.row.parameters.map(item => item.label).join('、') : '未声明动态参数' }}
               </template>
             </el-table-column>
           </el-table>
@@ -364,8 +364,8 @@ const selectedSymbolIds = ref<Array<number | string>>([]);
 const symbolRows = ref<StrategySymbolBinding[]>([]);
 const paramsVisible = ref(false);
 const paramsRow = ref<StrategySymbolBinding>();
-const parameterValues = reactive<Record<string, unknown>>({});
-const parameterFields = computed(() => selectedPlugin.value?.parameters || []);
+const parameterValues = reactive<Record<string, number | string | boolean | null | undefined>>({});
+const parameterFields = computed(() => plugins.value.find(item => item.code === form.pluginCode)?.parameters || []);
 const parameterJsonPreview = computed(() => JSON.stringify(parameterValues, null, 2));
 const preflightVisible = ref(false);
 const preflightResult = ref<StrategyPreflightResult>();
@@ -566,6 +566,9 @@ const openParams = (row: unknown) => {
   const typedRow = row as StrategySymbolBinding;
   paramsRow.value = typedRow;
   Object.keys(parameterValues).forEach(key => delete parameterValues[key]);
+  for (const item of parameterFields.value) {
+    if (item.defaultValue !== undefined) parameterValues[item.key] = item.defaultValue;
+  }
   try {
     Object.assign(parameterValues, JSON.parse(typedRow.paramsJson || form.paramsJson || '{}'));
   } catch {
