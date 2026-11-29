@@ -385,7 +385,6 @@ const preflightVisible = ref(false);
 const preflightResult = ref<StrategyPreflightResult>();
 const pendingStartStrategy = ref<StrategyVO>();
 const selectedPlugin = computed(() => plugins.value.find(item => item.code === form.pluginCode));
-const defaultParamsJson = computed(() => JSON.stringify(selectedPlugin.value?.paramsExample || {}, null, 2));
 const pluginDescription = (pluginCode: string) => plugins.value.find(item => item.code === pluginCode)?.name || '—';
 const strategyFormRef = ref<ElFormInstance>();
 const availablePluginVersions = computed(() => {
