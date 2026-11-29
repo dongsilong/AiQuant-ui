@@ -176,11 +176,26 @@ export interface TradeRecord {
   exchangeOrderId: string;
 }
 
+export interface StrategyParameterDescriptor {
+  key: string;
+  label: string;
+  type: 'number' | 'boolean' | 'string' | 'select';
+  defaultValue?: number | string | boolean | null;
+  required: boolean;
+  minimum?: number;
+  maximum?: number;
+  minimumExclusive: boolean;
+  maximumExclusive: boolean;
+  options: string[];
+  description?: string;
+}
+
 export interface StrategyPluginVO {
   code: string;
   version: string;
   name: string;
   paramsExample?: Record<string, number | string | boolean>;
+  parameters?: StrategyParameterDescriptor[];
 }
 
 export interface ClosePositionForm {
