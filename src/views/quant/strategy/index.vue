@@ -239,17 +239,31 @@
         <el-form-item v-for="item in parameterFields" :key="item.key" :label="item.label">
           <el-input-number
             v-if="item.type === 'number'"
-            v-model="parameterValues[item.key]"
+            :model-value="Number(parameterValues[item.key] ?? item.defaultValue ?? 0)"
             :min="item.minimum"
             :max="item.maximum"
             :step="item.minimum !== undefined && item.minimum >= 0 && item.maximum !== undefined && item.maximum <= 1 ? 0.01 : 1"
             controls-position="right"
+            @update:model-value="value => (parameterValues[item.key] = value)"
           />
-          <el-switch v-else-if="item.type === 'boolean'" v-model="parameterValues[item.key]" />
-          <el-select v-else-if="item.type === 'select'" v-model="parameterValues[item.key]" style="width: 100%">
+          <el-switch
+            v-else-if="item.type === 'boolean'"
+            :model-value="Boolean(parameterValues[item.key] ?? item.defaultValue)"
+            @update:model-value="value => (parameterValues[item.key] = value)"
+          />
+          <el-select
+            v-else-if="item.type === 'select'"
+            :model-value="String(parameterValues[item.key] ?? item.defaultValue ?? '')"
+            style="width: 100%"
+            @update:model-value="value => (parameterValues[item.key] = value)"
+          >
             <el-option v-for="option in item.options || []" :key="option" :label="option" :value="option" />
           </el-select>
-          <el-input v-else v-model="parameterValues[item.key]" />
+          <el-input
+            v-else
+            :model-value="String(parameterValues[item.key] ?? item.defaultValue ?? '')"
+            @update:model-value="value => (parameterValues[item.key] = value)"
+          />
           <div v-if="item.description" class="form-tip">{{ item.description }}</div>
           <div v-if="item.minimum !== undefined || item.maximum !== undefined" class="form-tip">
             范围：{{ item.minimumExclusive ? '(' : '[' }}{{ item.minimum ?? '-∞' }}，{{ item.maximum ?? '+∞' }}{{ item.maximumExclusive ? ')' : ']' }}
