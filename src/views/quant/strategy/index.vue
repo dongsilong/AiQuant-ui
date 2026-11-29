@@ -228,9 +228,32 @@
       </template>
     </el-dialog>
     <el-drawer v-model="paramsVisible" title="策略参数配置" size="480px">
-      <el-form label-width="180px">
+      <el-alert
+        v-if="!parameterFields.length"
+        title="当前插件未声明动态参数"
+        description="该插件没有提供参数 Schema，可通过参数 JSON 配置兼容参数。"
+        type="info"
+        :closable="false"
+      />
+      <el-form v-else label-width="150px">
         <el-form-item v-for="item in parameterFields" :key="item.key" :label="item.label">
-          <el-input-number v-model="parameterValues[item.key]" :min="0" :step="item.rate ? 0.01 : 1" />
+          <el-input-number
+            v-if="item.type === 'number'"
+            v-model="parameterValues[item.key]"
+            :min="item.minimum"
+            :max="item.maximum"
+            :step="item.minimum !== undefined && item.minimum >= 0 && item.maximum !== undefined && item.maximum <= 1 ? 0.01 : 1"
+            controls-position="right"
+          />
+          <el-switch v-else-if="item.type === 'boolean'" v-model="parameterValues[item.key]" />
+          <el-select v-else-if="item.type === 'select'" v-model="parameterValues[item.key]" style="width: 100%">
+            <el-option v-for="option in item.options || []" :key="option" :label="option" :value="option" />
+          </el-select>
+          <el-input v-else v-model="parameterValues[item.key]" />
+          <div v-if="item.description" class="form-tip">{{ item.description }}</div>
+          <div v-if="item.minimum !== undefined || item.maximum !== undefined" class="form-tip">
+            范围：{{ item.minimumExclusive ? '(' : '[' }}{{ item.minimum ?? '-∞' }}，{{ item.maximum ?? '+∞' }}{{ item.maximumExclusive ? ')' : ']' }}
+          </div>
         </el-form-item>
       </el-form>
       <el-input v-model="parameterJsonPreview" :rows="8" type="textarea" readonly />
@@ -341,14 +364,8 @@ const selectedSymbolIds = ref<Array<number | string>>([]);
 const symbolRows = ref<StrategySymbolBinding[]>([]);
 const paramsVisible = ref(false);
 const paramsRow = ref<StrategySymbolBinding>();
-const parameterValues = reactive<Record<string, number>>({});
-const parameterFields = [
-  { key: 'entryAngleDegrees', label: '开仓角度', rate: false },
-  { key: 'firstProfitTakingRate', label: '首次止盈率', rate: true },
-  { key: 'firstClosePositionRate', label: '首次平仓比例', rate: true },
-  { key: 'stepRatio', label: '阶梯比例', rate: true },
-  { key: 'localStopLossRate', label: '本地止损率', rate: true }
-];
+const parameterValues = reactive<Record<string, unknown>>({});
+const parameterFields = computed(() => selectedPlugin.value?.parameters || []);
 const parameterJsonPreview = computed(() => JSON.stringify(parameterValues, null, 2));
 const preflightVisible = ref(false);
 const preflightResult = ref<StrategyPreflightResult>();
