@@ -498,9 +498,6 @@ const handlePluginChange = (pluginCode: string) => {
   const plugin = plugins.value.find(item => item.code === pluginCode);
   form.pluginVersion = plugin?.version || '';
   form.paramsJson = JSON.stringify(plugin?.paramsExample || {}, null, 2);
-  for (const row of symbolRows.value) {
-    if (!row.paramsJson || row.paramsJson === '{}') row.paramsJson = form.paramsJson;
-  }
 };
 const openAdd = () => {
   Object.assign(form, {
@@ -567,7 +564,7 @@ const syncSymbolRows = (value: unknown) => {
         stopLossRatio: Number(form.defaultStopLossRatio || 0.05),
         leverage: Number(form.defaultLeverage || 10),
         marginMode: form.defaultMarginMode || 'ISOLATED',
-        paramsJson: form.paramsJson && form.paramsJson !== '{}' ? form.paramsJson : defaultParamsJson.value,
+        paramsJson: '{}',
         status: '0'
       }
   );
@@ -584,14 +581,30 @@ const openParams = (row: unknown) => {
     if (item.defaultValue !== undefined) parameterValues[item.key] = item.defaultValue;
   }
   try {
-    Object.assign(parameterValues, JSON.parse(typedRow.paramsJson || form.paramsJson || '{}'));
+    Object.assign(parameterValues, JSON.parse(form.paramsJson || '{}'));
+    Object.assign(parameterValues, JSON.parse(typedRow.paramsJson || '{}'));
   } catch {
     modal.msgError('参数 JSON 无效');
   }
   paramsVisible.value = true;
 };
 const saveParams = () => {
-  if (paramsRow.value) paramsRow.value.paramsJson = parameterJsonPreview.value;
+  if (paramsRow.value) {
+    const inheritedValues: Record<string, number | string | boolean | null | undefined> = {};
+    for (const item of parameterFields.value) {
+      if (item.defaultValue !== undefined) inheritedValues[item.key] = item.defaultValue;
+    }
+    try {
+      Object.assign(inheritedValues, JSON.parse(form.paramsJson || '{}'));
+    } catch {
+      modal.msgError('策略全局参数 JSON 无效');
+      return;
+    }
+    const overrides = Object.fromEntries(
+      Object.entries(parameterValues).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(inheritedValues[key]))
+    );
+    paramsRow.value.paramsJson = JSON.stringify(overrides, null, 2);
+  }
   paramsVisible.value = false;
 };
 const submit = async () => {
