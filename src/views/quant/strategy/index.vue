@@ -591,6 +591,36 @@ const openParams = (row: unknown) => {
   paramsVisible.value = true;
 };
 const saveParams = () => {
+  for (const item of parameterFields.value) {
+    const value = parameterValues[item.key];
+    if (item.required && (value === undefined || value === null || value === '')) {
+      modal.msgError(`参数“${item.label}”不能为空`);
+      return;
+    }
+    if (value === undefined || value === null || value === '') continue;
+    if (item.type === 'number') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        modal.msgError(`参数“${item.label}”必须是有效数字`);
+        return;
+      }
+      if (
+        (item.minimum !== undefined && (item.minimumExclusive ? value <= item.minimum : value < item.minimum)) ||
+        (item.maximum !== undefined && (item.maximumExclusive ? value >= item.maximum : value > item.maximum))
+      ) {
+        modal.msgError(`参数“${item.label}”超出允许范围`);
+        return;
+      }
+    } else if (item.type === 'boolean' && typeof value !== 'boolean') {
+      modal.msgError(`参数“${item.label}”必须是布尔值`);
+      return;
+    } else if (item.type === 'string' && typeof value !== 'string') {
+      modal.msgError(`参数“${item.label}”必须是字符串`);
+      return;
+    } else if (item.type === 'select' && !(item.options || []).includes(String(value))) {
+      modal.msgError(`参数“${item.label}”不是有效选项`);
+      return;
+    }
+  }
   if (paramsRow.value) paramsRow.value.paramsJson = parameterJsonPreview.value;
   paramsVisible.value = false;
 };
