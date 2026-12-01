@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, acceptSlopeTelemetrySequence, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -2010,7 +2010,8 @@ function connectSlopeStream() {
         }
         row.instanceId = instanceId;
         const sequence = Number(event.sequence);
-        if (!Number.isSafeInteger(sequence) || (row.sequence !== undefined && sequence <= row.sequence)) return;
+        const waitingForRuntimeEvent = row.slopeBlockReason === 'WAITING_FOR_RUNTIME_EVENT';
+        if (!acceptSlopeTelemetrySequence(row.sequence, sequence, waitingForRuntimeEvent)) return;
         row.sequence = sequence;
         row.dataSource = slopeTelemetrySource(event);
         row.status = 'CONNECTED';
