@@ -18,6 +18,7 @@ import {
   protectionPrices,
   protectionPriceLines,
   terminalMarketSubscriptions,
+  acceptSlopeTelemetrySequence,
   slopeTelemetrySource,
   slopeBlockReasonLabel,
   updateOrders,
@@ -48,6 +49,14 @@ const fill = {
   T: 1000
 };
 describe('realtime slope telemetry source and readiness', () => {
+  it('accepts the first Runtime event when its sequence matches the waiting placeholder', () => {
+    expect(acceptSlopeTelemetrySequence(1, 1, true)).toBe(true);
+    expect(acceptSlopeTelemetrySequence(1, 1, false)).toBe(false);
+    expect(acceptSlopeTelemetrySequence(undefined, 1, false)).toBe(true);
+    expect(acceptSlopeTelemetrySequence(2, 1, false)).toBe(false);
+    expect(acceptSlopeTelemetrySequence(2, Number.NaN, true)).toBe(false);
+  });
+
   it('distinguishes Runtime decision telemetry from read-only monitor telemetry', () => {
     expect(slopeTelemetrySource({ instanceId: '42' })).toBe('RUNTIME');
     expect(slopeTelemetrySource({ instanceId: null })).toBe('MONITOR');
