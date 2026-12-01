@@ -35,6 +35,16 @@ export function terminalMarketSubscriptions(
   return [...subscriptions.values()];
 }
 
+/** Waiting placeholders may share a sequence with the Runtime's first real event. */
+export function acceptSlopeTelemetrySequence(
+  currentSequence: number | undefined,
+  incomingSequence: number,
+  waitingForRuntimeEvent: boolean
+): boolean {
+  return Number.isSafeInteger(incomingSequence)
+    && (waitingForRuntimeEvent || currentSequence === undefined || incomingSequence > currentSequence);
+}
+
 export type SlopeTelemetrySource = 'RUNTIME' | 'MONITOR';
 
 export function slopeTelemetrySource(event: { dataSource?: unknown; instanceId?: unknown }): SlopeTelemetrySource {
