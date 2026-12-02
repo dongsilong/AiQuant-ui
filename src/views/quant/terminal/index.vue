@@ -1382,6 +1382,10 @@ async function switchChartContext(nextSymbol: string, nextInterval: string) {
   const requestId = ++symbolRequest;
   const generation = dataGeneration;
   const runMode = selectedMarketRunMode();
+  if (!runMode) {
+    ElMessage.error("交易账户凭证尚未就绪，已阻止行情请求");
+    return;
+  }
   const symbolChanged = nextSymbol !== chartDataSymbol;
   chartLoading.value = true;
   try {
@@ -1590,12 +1594,19 @@ function handleSseUnauthorized() {
   ElMessage.error('登录状态已失效，请重新登录');
 }
 
-function selectedMarketRunMode() {
-  return credentials.value.find(item => String(item.id) === String(credentialId.value))?.runMode || 'LIVE';
+function selectedMarketRunMode(): string | undefined {
+  const credential = credentials.value.find(item => String(item.id) === String(credentialId.value));
+  return credential?.runMode || undefined;
 }
 
 function connect() {
   const runMode = selectedMarketRunMode();
+  if (!runMode) {
+    closeMarketStream();
+    marketStreamKey = '';
+    streamStatus.value = 'ERROR';
+    return;
+  }
   const subscriptions = terminalMarketSubscriptions({ symbol: symbol.value, interval: interval.value }, positions.value);
   const key = `${runMode}|${subscriptions.map(item => `${item.symbol}:${item.interval}`).join(',')}`;
   if (marketStreamKey === key && marketStreams.length) return;
@@ -1641,7 +1652,7 @@ watch(
   () => {
     const credential = credentials.value.find(item => String(item.id) === String(credentialId.value));
     const subscriptions = terminalMarketSubscriptions({ symbol: symbol.value, interval: interval.value }, positions.value);
-    return `${credential?.runMode || 'LIVE'}|${subscriptions.map(item => `${item.symbol}:${item.interval}`).join(',')}`;
+    return `${credential?.runMode || 'UNRESOLVED'}|${subscriptions.map(item => `${item.symbol}:${item.interval}`).join(',')}`;
   },
   () => connect(),
   { flush: 'post' }
@@ -1980,7 +1991,7 @@ watch(now, current => {
 
 function connectSlopeStream() {
   closeSlopeStream(false);
-  if (!slopePanelVisible.value || !slopeStrategyId.value || !credentialId.value || !slopeRows.value.length) return;
+  if (!slopePanelVisible.value || !slopeStrategyId.value || !credentialId.value || !selectedMarketRunMode() || !slopeRows.value.length) return;
   const generation = slopeStreamGeneration;
   slopeRows.value.forEach(row => clearSlopeSnapshot(row, 'CONNECTING', true));
 
@@ -2171,8 +2182,16 @@ async function loadMarketData(id: string | number | undefined, generation: numbe
   const requestId = ++symbolRequest;
   const marketSymbol = symbol.value;
   const marketInterval = interval.value;
+  const runMode = id ? selectedMarketRunMode() : undefined;
+  if (id && !runMode) {
+    klines.value = [];
+    renderChart();
+    chartLoading.value = false;
+    ElMessage.error("交易账户凭证尚未就绪，已阻止加载行情");
+    return false;
+  }
   const [k, s] = await Promise.allSettled([
-    id ? listRealtimeKlines(marketSymbol, marketInterval, 1000, selectedMarketRunMode(), signal) : Promise.resolve({ data: [] as KlineSnapshot[] }),
+    id && runMode ? listRealtimeKlines(marketSymbol, marketInterval, 1000, runMode, signal) : Promise.resolve({ data: [] as KlineSnapshot[] }),
     listSymbol({ pageNum: 1, pageSize: 1, symbol: marketSymbol }, signal)
   ]);
   if (generation !== dataGeneration || signal.aborted || requestId !== symbolRequest) return false;
