@@ -1378,6 +1378,7 @@ async function switchChartContext(nextSymbol: string, nextInterval: string) {
   }
   const runMode = selectedMarketRunMode();
   if (!runMode) {
+    price.value = undefined;
     ElMessage.error("交易账户凭证尚未就绪，已阻止行情请求");
     return;
   }
@@ -1604,6 +1605,7 @@ function connect() {
   if (!runMode) {
     closeMarketStream();
     marketStreamKey = '';
+    price.value = undefined;
     streamStatus.value = 'ERROR';
     return;
   }
@@ -2185,6 +2187,7 @@ async function loadMarketData(id: string | number | undefined, generation: numbe
   const runMode = id ? selectedMarketRunMode() : undefined;
   if (id && !runMode) {
     klines.value = [];
+    price.value = undefined;
     renderChart();
     chartLoading.value = false;
     ElMessage.error("交易账户凭证尚未就绪，已阻止加载行情");
