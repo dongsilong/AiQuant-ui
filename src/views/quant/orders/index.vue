@@ -116,8 +116,12 @@
         <el-table-column label="价格" min-width="120">
           <template #default="scope">{{ formatOrderPrice(scope.row as OrderLedgerRow) }}</template>
         </el-table-column>
-        <el-table-column label="委托数量" min-width="110" prop="originalQuantity" />
-        <el-table-column label="已成交数量" min-width="120" prop="executedQuantity" />
+        <el-table-column label="委托数量" min-width="110">
+          <template #default="scope">{{ formatQuantQuantity(scope.row.symbol, scope.row.originalQuantity) }}</template>
+        </el-table-column>
+        <el-table-column label="已成交数量" min-width="120">
+          <template #default="scope">{{ formatQuantQuantity(scope.row.symbol, scope.row.executedQuantity) }}</template>
+        </el-table-column>
         <el-table-column label="关联成交" width="100" align="center">
           <template #default="scope">
             <el-button link type="primary" :disabled="!scope.row.tradeCount" @click="openFills(scope.row as OrderLedgerRow)">
@@ -181,7 +185,7 @@ import { formatQuantTime } from '@/utils/quant-time';
 import type { CredentialVO, OrderLedgerRow, TradeRecord } from '@/api/quant/types';
 import type { ManualTradingHistoryRange } from '@/api/quant';
 import { cancelOrder, listAccessibleOrders, listAccessibleTrades, listCredential, syncOrders } from '@/api/quant';
-import { ensureQuantSymbolTickSizes, formatQuantTablePrice } from '../components/price-format';
+import { ensureQuantSymbolTickSizes, formatQuantQuantity, formatQuantTablePrice } from '../components/price-format';
 import modal from '@/plugins/modal';
 import { useUserStore } from '@/store/modules/user';
 
