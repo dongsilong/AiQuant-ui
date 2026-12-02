@@ -1994,7 +1994,7 @@ watch(now, current => {
 
 function connectSlopeStream() {
   closeSlopeStream(false);
-  if (!slopePanelVisible.value || !slopeStrategyId.value || !credentialId.value || !selectedMarketRunMode() || !slopeRows.value.length) return;
+  if (!slopePanelVisible.value || !slopeStrategyId.value || !credentialId.value || !slopeRows.value.length) return;
   const generation = slopeStreamGeneration;
   slopeRows.value.forEach(row => clearSlopeSnapshot(row, 'CONNECTING', true));
 
