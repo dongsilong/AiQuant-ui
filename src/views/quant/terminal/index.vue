@@ -1597,7 +1597,8 @@ function handleSseUnauthorized() {
 
 function selectedMarketRunMode(): string | undefined {
   const credential = credentials.value.find(item => String(item.id) === String(credentialId.value));
-  return credential?.runMode || undefined;
+  const runMode = credential?.runMode?.trim().toUpperCase();
+  return runMode === 'LIVE' || runMode === 'TESTNET' || runMode === 'PAPER' ? runMode : undefined;
 }
 
 function connect() {
