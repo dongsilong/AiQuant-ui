@@ -1376,16 +1376,16 @@ async function switchChartContext(nextSymbol: string, nextInterval: string) {
     }
     return;
   }
-  symbolSwitchController?.abort();
-  const controller = new AbortController();
-  symbolSwitchController = controller;
-  const requestId = ++symbolRequest;
-  const generation = dataGeneration;
   const runMode = selectedMarketRunMode();
   if (!runMode) {
     ElMessage.error("交易账户凭证尚未就绪，已阻止行情请求");
     return;
   }
+  symbolSwitchController?.abort();
+  const controller = new AbortController();
+  symbolSwitchController = controller;
+  const requestId = ++symbolRequest;
+  const generation = dataGeneration;
   const symbolChanged = nextSymbol !== chartDataSymbol;
   chartLoading.value = true;
   try {
