@@ -108,8 +108,8 @@ export const syncTrades = (
 
 export const listStrategyPlugins = (): AxiosPromise<StrategyPluginVO[]> =>
   request({ url: '/quant/strategy/plugins', method: 'get' });
-export const getRealtimePrice = (symbol: string): AxiosPromise<PriceSnapshot> =>
-  request({ url: '/quant/market/price', method: 'get', params: { symbol } });
+export const getRealtimePrice = (symbol: string, runMode: string): AxiosPromise<PriceSnapshot> =>
+  request({ url: '/quant/market/price', method: 'get', params: { symbol, runMode } });
 export const listRealtimeKlines = (
   symbol: string,
   interval: string,
