@@ -112,8 +112,8 @@ export interface OrderSnapshot {
   averagePrice?: string;
 }
 export interface OrderLedgerRow {
-  id: string | number;
-  credentialId: string | number;
+  id: string;
+  credentialId: string;
   customerName?: string;
   symbol: string;
   orderId?: string | null;
@@ -160,10 +160,10 @@ export interface TradeSnapshot {
 }
 
 export interface TradeRecord {
-  id: string | number;
-  credentialId: string | number;
+  id: string;
+  credentialId: string;
   customerName: string;
-  userId: string | number;
+  userId: string;
   userName?: string;
   symbol: string;
   side: string;
