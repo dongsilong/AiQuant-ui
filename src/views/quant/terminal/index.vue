@@ -1685,13 +1685,13 @@ function applyRawAccountEvent(rawJson: string | undefined) {
         const row = mergeAccountPosition(previous, item);
         positionChanged ||= !previous || row.quantity !== previous.quantity || row.entryPrice !== previous.entryPrice;
         const positionKey = positionSnapshotKey(row.symbol, row.side);
-        if (Number(row.quantity) === 0) {
+        if (decimalSign(row.quantity) === 0) {
           if (index >= 0) positions.value.splice(index, 1);
           clearPositionReturnRatePeak(row.symbol, row.side);
           positionEventChanges.set(positionKey, { revision: eventPositionRevision });
         } else if (index >= 0) positions.value[index] = row;
         else positions.value.push(row);
-        if (Number(row.quantity) !== 0) positionEventChanges.set(positionKey, { revision: eventPositionRevision, row });
+        if (decimalSign(row.quantity) !== 0 && decimalSign(row.quantity) !== undefined) positionEventChanges.set(positionKey, { revision: eventPositionRevision, row });
       }
       if (positionChanged || usdt) scheduleAccountHydration(eventPositionRevision - 1);
     }
@@ -2500,7 +2500,7 @@ async function waitForPositionClosed(positionSymbol: string) {
       );
       renderOverlays();
       const remaining = positions.value.some(
-        item => item.symbol.toUpperCase() === positionSymbol.toUpperCase() && Math.abs(Number(item.quantity)) > 0
+        item => item.symbol.toUpperCase() === positionSymbol.toUpperCase() && decimalSign(item.quantity) !== 0 && decimalSign(item.quantity) !== undefined
       );
       if (!remaining) return;
     } catch {
