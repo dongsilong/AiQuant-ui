@@ -408,6 +408,16 @@ describe('terminal account data', () => {
     expect(trade.price).toBe('3');
     expect(mergeTrades([trade], [trade])).toHaveLength(1);
   });
+
+  it('accepts tiny positive exchange quantities and prices without Number underflow', () => {
+    const trade = accountTrade({
+      ...fill,
+      l: '0.00000000000000000000000000000000000001',
+      L: '0.00000000000000000000000000000000000002'
+    }, 'account', () => '2026-10-09 12:00:00');
+    expect(trade?.quantity).toBe('0.00000000000000000000000000000000000001');
+    expect(trade?.price).toBe('0.00000000000000000000000000000000000002');
+  });
   it('ignores non-trade order updates', () => {
     expect(accountTrade({ ...fill, x: 'NEW' }, 'account', String)).toBeUndefined();
   });
