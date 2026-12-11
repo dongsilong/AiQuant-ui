@@ -494,7 +494,7 @@ import { cacheQuantSymbolTickSize, ensureQuantSymbolTickSizes, formatQuantPrice,
 import type {
   AccountSnapshot, DailyAccountBaseline, CancelOrderForm, ClosePositionForm,
   CredentialVO, KlineSnapshot, OrderSnapshot, PositionSnapshot, ProtectionOrderSnapshot,
-  PriceSnapshot, SymbolVO, StrategyInstanceVO, StrategyPositionStateVO,
+  PriceSnapshot, SymbolVO, StrategyInstanceVO, StrategyPositionStateVO, StrategyPositionPerformanceEvent,
   StrategySymbolBinding, StrategyVO, TradeRecord
 } from '@/api/quant/types';
 
@@ -1161,7 +1161,7 @@ function mergePositionHistories(rows: StrategyPositionStateVO[]) {
   });
 }
 
-function applyPositionPerformanceEvent(event: any) {
+function applyPositionPerformanceEvent(event: StrategyPositionPerformanceEvent) {
   if (event.type === 'CONNECTED') {
     void refreshPositionHistories();
     return;
