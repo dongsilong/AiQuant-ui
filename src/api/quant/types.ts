@@ -93,7 +93,7 @@ export interface PositionSnapshot {
   liquidationPrice: string;
   margin: string;
   leverage?: number;
-  maximumReturnRate?: number;
+  maximumReturnRate?: string;
   takeProfitPrice?: string;
   stopLossPrice?: string;
 }
@@ -122,10 +122,10 @@ export interface OrderLedgerRow {
   positionSide?: string | null;
   reduceOnly?: boolean | null;
   type: string;
-  price: string | number;
-  averagePrice?: string | number | null;
-  originalQuantity: string | number;
-  executedQuantity: string | number;
+  price: string;
+  averagePrice?: string | null;
+  originalQuantity: string;
+  executedQuantity: string;
   tradeCount: number;
   status: string;
   updateTime?: string;
@@ -333,15 +333,15 @@ export interface StrategyPositionStateVO {
   direction?: string;
   directionLabel?: string;
   symbol?: string;
-  entryPrice?: string | number;
-  positionQty?: string | number;
-  initialPositionQty?: string | number;
-  initialMargin?: string | number;
+  entryPrice?: string;
+  positionQty?: string;
+  initialPositionQty?: string;
+  initialMargin?: string;
   frozenLeverage?: number;
-  maximumReturnRate?: string | number;
-  ladderMaximumReturnRate?: string | number;
-  highestPriceSinceEntry?: string | number;
-  lowestPriceSinceEntry?: string | number;
+  maximumReturnRate?: string;
+  ladderMaximumReturnRate?: string;
+  highestPriceSinceEntry?: string;
+  lowestPriceSinceEntry?: string;
   highestStep?: number;
   confirmedProtectionStep?: number;
   firstTakeProfitTriggered?: boolean;
