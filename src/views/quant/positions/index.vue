@@ -93,7 +93,7 @@ const close = async (row: PositionSnapshot) => {
     symbol: row.symbol,
     side: row.side,
     positionSide: row.side,
-    quantity: row.quantity,
+    quantity: row.quantity.startsWith('-') ? row.quantity.slice(1) : row.quantity,
     idempotencyKey: crypto.randomUUID()
   });
   await load();
