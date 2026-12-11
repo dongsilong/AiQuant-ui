@@ -267,13 +267,28 @@ describe('terminal account data', () => {
   });
   it('uses complete exchange snapshot PnL when live marks are unavailable', () => {
     const second = { ...position, symbol: 'ETHUSDT', side: 'SHORT', quantity: '-2', unrealizedPnl: '3' };
-    expect(aggregateSnapshotPositionPnl([position, second])).toBe(4);
-    expect(aggregateSnapshotPositionPnl([])).toBe(0);
+    expect(aggregateSnapshotPositionPnl([position, second])).toBe('4');
+    expect(aggregateSnapshotPositionPnl([])).toBe('0');
   });
   it('adds fractional PnL values without binary floating-point accumulation', () => {
     const first = { ...position, quantity: '1', unrealizedPnl: '0.1' };
     const second = { ...position, symbol: 'ETHUSDT', quantity: '1', unrealizedPnl: '0.2' };
-    expect(aggregateSnapshotPositionPnl([first, second])).toBe(0.3);
+    expect(aggregateSnapshotPositionPnl([first, second])).toBe('0.3');
+  });
+  it('preserves precision beyond the JavaScript safe integer range when aggregating snapshot PnL', () => {
+    const first = { ...position, quantity: '1', unrealizedPnl: '9007199254740993.1' };
+    const second = { ...position, symbol: 'ETHUSDT', quantity: '1', unrealizedPnl: '0.2' };
+    expect(aggregateSnapshotPositionPnl([first, second])).toBe('9007199254740993.3');
+  });
+  it('preserves tiny live PnL without converting the aggregate to Number', () => {
+    const tiny = {
+      ...position,
+      quantity: '0.000000000000000003',
+      entryPrice: '100000000000000000000',
+      unrealizedPnl: '0'
+    };
+    const marks = new Map([['PUMPUSDT', { price: '100000000000000000001', receivedAt: 10000 }]]);
+    expect(aggregateLivePositionPnl([tiny], marks, 10000)).toBe('0.000000000000000003');
   });
   it('calculates notional and PnL from high-precision decimal quantity and price strings', () => {
     const result = positionMetrics({
@@ -296,7 +311,7 @@ describe('terminal account data', () => {
       ['PUMPUSDT', { price: '2.02', receivedAt: 10000 }],
       ['ETHUSDT', { price: '99', receivedAt: 10000 }]
     ]);
-    expect(aggregateLivePositionPnl([position, second], marks, 10000)).toBeCloseTo(4);
+    expect(aggregateLivePositionPnl([position, second], marks, 10000)).toBe('4');
   });
   it('does not treat a missing, stale or invalid position mark as live PnL', () => {
     expect(aggregateLivePositionPnl([position], new Map(), 10000)).toBeUndefined();
@@ -306,7 +321,7 @@ describe('terminal account data', () => {
     }
   });
   it('returns zero only for a verified empty position list', () => {
-    expect(aggregateLivePositionPnl([], new Map(), 10000)).toBe(0);
+    expect(aggregateLivePositionPnl([], new Map(), 10000)).toBe('0');
   });
   it('values a negative BOTH position as short', () => {
     const result = positionMetrics({ ...position, side: 'BOTH', quantity: '-100' }, 1.98);
