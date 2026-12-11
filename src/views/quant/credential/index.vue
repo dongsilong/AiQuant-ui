@@ -132,7 +132,7 @@
         <el-form-item label="账户名称" prop="accountName">
           <el-input v-model="form.accountName" />
         </el-form-item>
-        <el-form-item label="所属用户" prop="userId">
+        <el-form-item v-if="!form.id" label="所属用户" prop="userId">
           <el-select
             v-model="form.userId"
             clearable
@@ -254,7 +254,7 @@ const openAdd = () => {
   dialogVisible.value = true;
 };
 const openEdit = (row: CredentialVO) => {
-  Object.assign(form, row, { apiKey: '', secretKey: '', userId: row.userId });
+  Object.assign(form, row, { apiKey: '', secretKey: '', userId: undefined });
   dialogVisible.value = true;
   nextTick(() => formRef.value?.clearValidate());
 };
@@ -271,8 +271,11 @@ const loadUsers = async () => {
 const submit = async () => {
   const valid = await formRef.value?.validate().catch(() => false);
   if (!valid) return;
-  if (form.id) await updateCredential(form);
-  else await addCredential(form);
+  if (form.id) {
+    const updateForm = { ...form };
+    delete updateForm.userId;
+    await updateCredential(updateForm);
+  } else await addCredential(form);
   dialogVisible.value = false;
   modal.msgSuccess('保存成功');
   await load();

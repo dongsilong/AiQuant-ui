@@ -19,7 +19,7 @@ export interface CredentialQuery extends PageQuery {
 }
 export interface CredentialForm {
   id?: string | number;
-  userId: string | undefined;
+  userId?: string;
   accountName: string;
   apiKey: string;
   secretKey?: string;
