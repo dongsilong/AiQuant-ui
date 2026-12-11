@@ -186,7 +186,7 @@ import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/pric
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
 const positionDirection = (item: { side?: string; quantity?: string | number }) =>
-  item.side === 'BOTH' ? (decimalParts(item.quantity)?.coefficient ?? 0n) < 0n ? 'SHORT' : 'LONG' : item.side;
+  item.side === 'BOTH' ? ((decimalParts(item.quantity)?.coefficient ?? 0n) < 0n ? 'SHORT' : 'LONG') : item.side;
 
 const loading = ref(false);
 const loadingTab = ref(false);
@@ -212,7 +212,7 @@ const closeForm = reactive({ symbol: '', positionSide: '', direction: '', side: 
 
 const decimalParts = (value: string | number | undefined): { coefficient: bigint; scale: number } | undefined => {
   if (value === undefined || value === null || value === '') return undefined;
-  const match = String(value).trim().match(/^([+-]?)(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$/);
+  const match = String(value).trim().match(/^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/);
   if (!match) return undefined;
   const fraction = match[3] || '';
   const exponent = Number(match[4] || 0);
@@ -265,7 +265,8 @@ const formatRoi = (pnl: string | number, margin: string | number) => {
   const numerator = decimalParts(pnl);
   const denominator = decimalParts(margin);
   if (!numerator || !denominator || denominator.coefficient === 0n) return '-';
-  return `${formatParts(divideDecimal({ coefficient: numerator.coefficient * 100n, scale: numerator.scale }, denominator))}%`;
+  const roi = divideDecimal({ coefficient: numerator.coefficient * 100n, scale: numerator.scale }, denominator);
+  return roi ? `${formatParts(roi)}%` : '-';
 };
 
 const summaryItems = computed(() => [
