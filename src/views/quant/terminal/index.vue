@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalCompare, decimalMaxStrings, decimalMinStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalStringValue, decimalCompare, decimalMaxStrings, decimalMinStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -719,7 +719,7 @@ async function refreshDailyBaseline(id: string | number, day: string, generation
 const format = (v: any) => {
   if (v === undefined || v === null || v === '') return '-';
   const text = String(v);
-  const normal = decimal(text) ? decimalString(decimal(text)!) : text;
+  const normal = decimalStringValue(text) ?? text;
   return normal.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
 };
 const formatFixed = (v: any, digits: number) => {
