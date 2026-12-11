@@ -391,7 +391,8 @@ export function positionMaximumReturnRate(
       item.direction?.toUpperCase() === direction &&
       samePositionEntryPrice(item.entryPrice, position.entryPrice)
   );
-  return decimalMaxStrings('0', ...matching.map(item => item.maximumReturnRate), currentReturnRate);
+  const rates = [...matching.map(item => item.maximumReturnRate), currentReturnRate].filter(value => decimal(value) !== undefined);
+  return rates.length ? decimalMaxStrings('0', ...rates) : undefined;
 }
 
 /**
