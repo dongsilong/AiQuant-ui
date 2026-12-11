@@ -5,6 +5,7 @@ on:
     branches:
       - hardening/live-production-20261014
       - fix/live-dispatch-manual-recheck-20261112
+      - fix/runtime-concurrency-decimal-contract-20261211
   pull_request:
     branches:
       - ai-quant-ui-dev
