@@ -108,7 +108,7 @@ const service = axios.create({
 
 // 请求拦截器
 service.interceptors.request.use(
-  (config: any) => {
+  async (config: any) => {
     // 对应国际化资源文件后缀
     config.headers['Content-Language'] = getLanguage();
 
@@ -153,7 +153,7 @@ service.interceptors.request.use(
       }
     }
     if (import.meta.env.VITE_APP_ENCRYPT === 'true') {
-      config.headers['encrypt-public-key'] = getResponsePublicKey();
+      config.headers['encrypt-public-key'] = await getResponsePublicKey();
       // 当开启参数加密
       if (isEncrypt && (config.method === 'post' || config.method === 'put')) {
         // 生成一个 AES 密钥
