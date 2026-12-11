@@ -311,13 +311,14 @@ describe('terminal account data', () => {
       quantity: '0.000000000000000003',
       entryPrice: '100000000000000000000',
       markPrice: '100000000000000000001',
-      unrealizedPnl: '0',
+      unrealizedPnl: '0.000000000000000003',
       margin: '0.000000000000000003',
       leverage: 1
-    }, '100000000000000000001');
+    });
     expect(result.unrealizedPnlText).toBe('0.000000000000000003');
+    expect(result.markPriceText).toBe('100000000000000000001');
     expect(result.notionalText).toBe('300.000000000000000003');
-    expect(result.returnRateText).toBe('0');
+    expect(result.returnRateText).toBe('100');
   });
   it('calculates notional and PnL from high-precision decimal quantity and price strings', () => {
     const result = positionMetrics({
