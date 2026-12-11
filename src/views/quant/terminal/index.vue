@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalCompare, decimalMaxStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalCompare, decimalMaxStrings, decimalMinStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -1138,27 +1138,18 @@ function mergePositionHistories(rows: StrategyPositionStateVO[]) {
     if (!old) return item;
     const short = String(item.direction || old.direction).toUpperCase() === 'SHORT';
     const field = short ? 'lowestPriceSinceEntry' : 'highestPriceSinceEntry';
-    const oldPeak = Number(old[field]);
-    const newPeak = Number(item[field]);
-    const oldReturnPeak = Number(old.maximumReturnRate);
-    const newReturnPeak = Number(item.maximumReturnRate);
+    const mergedPricePeak = short ? decimalMinStrings(old[field], item[field]) : decimalMaxStrings(old[field], item[field]);
+    const mergedReturnPeak = decimalMaxStrings(old.maximumReturnRate, item.maximumReturnRate);
+    const mergedLadderPeak = decimalMaxStrings(old.ladderMaximumReturnRate, item.ladderMaximumReturnRate);
     const oldHighestStep = Number(old.highestStep);
     const newHighestStep = Number(item.highestStep);
     const oldConfirmedStep = Number(old.confirmedProtectionStep);
     const newConfirmedStep = Number(item.confirmedProtectionStep);
-    const oldLadderPeak = old.ladderMaximumReturnRate == null || old.ladderMaximumReturnRate === '' ? undefined : Number(old.ladderMaximumReturnRate);
-    const newLadderPeak = item.ladderMaximumReturnRate == null || item.ladderMaximumReturnRate === '' ? undefined : Number(item.ladderMaximumReturnRate);
     return {
       ...item,
-      [field]: Number.isFinite(oldPeak) && Number.isFinite(newPeak)
-        ? short ? Math.min(oldPeak, newPeak) : Math.max(oldPeak, newPeak)
-        : Number.isFinite(oldPeak) ? old[field] : item[field],
-      maximumReturnRate: Number.isFinite(oldReturnPeak) && Number.isFinite(newReturnPeak)
-        ? Math.max(oldReturnPeak, newReturnPeak)
-        : Number.isFinite(oldReturnPeak) ? old.maximumReturnRate : item.maximumReturnRate,
-      ladderMaximumReturnRate: Number.isFinite(oldLadderPeak) && Number.isFinite(newLadderPeak)
-        ? Math.max(oldLadderPeak, newLadderPeak)
-        : Number.isFinite(oldLadderPeak) ? old.ladderMaximumReturnRate : item.ladderMaximumReturnRate,
+      [field]: mergedPricePeak ?? (decimalSign(old[field]) === undefined ? item[field] : old[field]),
+      maximumReturnRate: mergedReturnPeak ?? item.maximumReturnRate,
+      ladderMaximumReturnRate: mergedLadderPeak ?? item.ladderMaximumReturnRate,
       highestStep: Number.isFinite(oldHighestStep) && Number.isFinite(newHighestStep)
         ? Math.max(oldHighestStep, newHighestStep)
         : Number.isFinite(oldHighestStep) ? old.highestStep : item.highestStep,
