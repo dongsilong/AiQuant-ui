@@ -8,7 +8,7 @@ import { useUserStore } from '@/store/modules/user';
 import { getToken } from '@/utils/auth';
 import { decryptBase64, decryptWithAes, encryptBase64, encryptWithAes, generateAesKey } from '@/utils/crypto';
 import { errorCode } from '@/utils/errorCode';
-import { decrypt, encrypt } from '@/utils/jsencrypt';
+import { decryptResponse, encrypt, getResponsePublicKey } from '@/utils/jsencrypt';
 import { blobValidate, tansParams } from '@/utils/ruoyi';
 import { saveBlob } from '@/utils/save';
 
@@ -153,6 +153,7 @@ service.interceptors.request.use(
       }
     }
     if (import.meta.env.VITE_APP_ENCRYPT === 'true') {
+      config.headers['encrypt-public-key'] = getResponsePublicKey();
       // 当开启参数加密
       if (isEncrypt && (config.method === 'post' || config.method === 'put')) {
         // 生成一个 AES 密钥
@@ -185,7 +186,7 @@ service.interceptors.response.use(
       if (keyStr != null && keyStr != '') {
         const data = res.data;
         // 请求体 AES 解密
-        const base64Str = decrypt(keyStr);
+        const base64Str = decryptResponse(keyStr);
         // base64 解码 得到请求头的 AES 秘钥
         const aesKey = decryptBase64(base64Str.toString());
         // aesKey 解码 data
