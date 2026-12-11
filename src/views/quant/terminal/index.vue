@@ -1597,7 +1597,7 @@ function connect() {
         'quant.market',
         data => {
           try {
-            const event = JSON.parse(data) as QuantAccountStreamEvent;
+            const event = JSON.parse(data);
             applyEvent(event);
             if (event.type === 'ERROR' || event.type === 'DISCONNECTED') reconnect();
           } catch {
@@ -1756,7 +1756,7 @@ function connectAccountStream() {
     'quant.account',
     data => {
       try {
-        const event = JSON.parse(data);
+        const event = JSON.parse(data) as QuantAccountStreamEvent;
         if (generation !== dataGeneration) return;
         if (event.type === 'POSITION_MAX_RETURN') {
           if (String(event.credentialId) === String(credentialId.value)) applyPositionPerformanceEvent(event.performance);
