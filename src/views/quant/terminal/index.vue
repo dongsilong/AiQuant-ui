@@ -145,11 +145,11 @@
                 <dt>可用余额</dt>
                 <dd>{{ formatFixed(account.availableBalance, 2) }}</dd>
                 <dt>未实现盈亏</dt>
-                <dd :class="{ 'fund-positive': currentUnrealizedPnl !== undefined && currentUnrealizedPnl > 0, 'fund-negative': currentUnrealizedPnl !== undefined && currentUnrealizedPnl < 0 }">
+                <dd :class="{ 'fund-positive': currentUnrealizedPnl !== undefined && decimalSign(currentUnrealizedPnl) === 1, 'fund-negative': currentUnrealizedPnl !== undefined && decimalSign(currentUnrealizedPnl) === -1 }">
                   {{ currentUnrealizedPnl === undefined ? '—' : formatFixed(currentUnrealizedPnl, 2) }}
                 </dd>
                 <dt>当日收益率<small v-if="dailyBaselineObservedAt" class="fund-baseline">({{ dailyBaselineObservedAt }})</small></dt>
-                <dd :class="{ 'fund-positive': dailyReturnRate !== undefined && dailyReturnRate > 0, 'fund-negative': dailyReturnRate !== undefined && dailyReturnRate < 0 }">
+                <dd :class="{ 'fund-positive': dailyReturnRate !== undefined && decimalSign(dailyReturnRate) === 1, 'fund-negative': dailyReturnRate !== undefined && decimalSign(dailyReturnRate) === -1 }">
                   {{ dailyReturnRate === undefined ? '—' : `${formatFixed(dailyReturnRate, 2)}%` }}
                 </dd>
               </dl>
@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -724,8 +724,7 @@ const format = (v: any) => {
 };
 const formatFixed = (v: any, digits: number) => {
   if (v === undefined || v === null || v === '') return '-';
-  const number = Number(v);
-  return Number.isFinite(number) ? number.toFixed(digits) : format(v);
+  return decimalToFixed(v, digits) ?? format(v);
 };
 const idempotency = () => `terminal:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 const toChart = (rows: KlineSnapshot[]): KLineData[] =>
@@ -774,15 +773,14 @@ const unrealizedPnlStale = computed(() =>
   accountSnapshotAvailable.value && freshUnrealizedPnl.value === undefined && currentUnrealizedPnl.value !== undefined
 );
 const currentAccountEquity = computed(() => {
-  const walletBalance = Number(account.value?.walletBalance);
-  if (currentUnrealizedPnl.value === undefined || !Number.isFinite(walletBalance)) return undefined;
-  return walletBalance + currentUnrealizedPnl.value;
+  if (currentUnrealizedPnl.value === undefined) return undefined;
+  return decimalAddStrings(account.value?.walletBalance, currentUnrealizedPnl.value);
 });
-const dailyReturnRate = computed(() => {
-  const baseline = Number(dailyAccountBaseline.value?.equity);
-  if (!Number.isFinite(baseline) || baseline <= 0 || currentAccountEquity.value === undefined) return undefined;
-  return ((currentAccountEquity.value - baseline) / baseline) * 100;
-});
+const dailyReturnRate = computed(() =>
+  currentAccountEquity.value === undefined
+    ? undefined
+    : decimalPercentChange(currentAccountEquity.value, dailyAccountBaseline.value?.equity)
+);
 const dailyBaselineObservedAt = computed(() => {
   const observedAt = dailyAccountBaseline.value?.observedAt;
   return observedAt ? formatQuantTime(observedAt) : undefined;
