@@ -135,6 +135,50 @@ function decimalNumber(value: Decimal): number {
   return Number(`${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`);
 }
 
+function decimalString(value: Decimal): string {
+  const negative = value.coefficient < 0n;
+  const digits = (negative ? -value.coefficient : value.coefficient).toString().padStart(value.scale + 1, '0');
+  const whole = value.scale ? digits.slice(0, -value.scale) : digits;
+  const fraction = value.scale ? digits.slice(-value.scale).replace(/0+$/, '') : '';
+  return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
+}
+
+export function decimalAddStrings(left: unknown, right: unknown): string | undefined {
+  const a = decimal(left);
+  const b = decimal(right);
+  return a && b ? decimalString(addDecimal(a, b)) : undefined;
+}
+
+export function decimalPercentChange(current: unknown, baseline: unknown): string | undefined {
+  const a = decimal(current);
+  const b = decimal(baseline);
+  if (!a || !b || b.coefficient <= 0n) return undefined;
+  const [currentValue, baselineValue, scale] = alignDecimal(a, b);
+  const difference: Decimal = { coefficient: currentValue - baselineValue, scale };
+  const percent = multiplyDecimal(difference, { coefficient: 100n, scale: 0 });
+  const result = divideDecimal(percent, b, 12);
+  return result ? decimalString(result) : undefined;
+}
+
+export function decimalToFixed(value: unknown, digits: number): string | undefined {
+  const parsed = decimal(value);
+  if (!parsed || !Number.isInteger(digits) || digits < 0 || digits > 100) return undefined;
+  let coefficient = parsed.coefficient;
+  if (parsed.scale > digits) {
+    const divisor = 10n ** BigInt(parsed.scale - digits);
+    const negative = coefficient < 0n;
+    const absolute = negative ? -coefficient : coefficient;
+    let rounded = absolute / divisor;
+    if ((absolute % divisor) * 2n >= divisor) rounded++;
+    coefficient = negative ? -rounded : rounded;
+  } else if (parsed.scale < digits) {
+    coefficient *= 10n ** BigInt(digits - parsed.scale);
+  }
+  const negative = coefficient < 0n;
+  const raw = (negative ? -coefficient : coefficient).toString().padStart(digits + 1, '0');
+  return `${negative ? '-' : ''}${digits ? raw.slice(0, -digits) : raw}${digits ? `.${raw.slice(-digits)}` : ''}`;
+}
+
 export function decimalSign(value: unknown): -1 | 0 | 1 | undefined {
   const parsed = decimal(value);
   return parsed ? parsed.coefficient < 0n ? -1 : parsed.coefficient > 0n ? 1 : 0 : undefined;
