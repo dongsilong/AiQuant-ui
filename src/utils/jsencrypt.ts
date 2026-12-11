@@ -4,8 +4,13 @@ import { JSEncrypt } from 'jsencrypt';
 
 const publicKey = import.meta.env.VITE_APP_RSA_PUBLIC_KEY;
 
-// 前端不建议存放私钥 不建议解密数据 因为都是透明的意义不大
-const privateKey = import.meta.env.VITE_APP_RSA_PRIVATE_KEY;
+// 响应解密使用当前页面内存中的临时私钥，不进入构建产物。
+const responseEncryptor = new JSEncrypt();
+responseEncryptor.getKey();
+
+export const getResponsePublicKey = () => responseEncryptor.getPublicKeyB64();
+
+export const decryptResponse = (txt: string) => responseEncryptor.decrypt(txt);
 
 // 加密
 export const encrypt = (txt: string) => {
