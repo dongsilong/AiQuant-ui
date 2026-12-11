@@ -402,6 +402,7 @@ export interface ExecutionRecordVO {
   credentialId?: number | string;
   accountName?: string;
   symbol?: string;
+  exchangeOrderId?: number | string | null;
   executionStatus?: string;
   exchangeOrderStatus?: string;
   operationType?: string;
