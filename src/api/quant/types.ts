@@ -363,6 +363,11 @@ export interface QuantAccountStreamEvent {
   performance?: StrategyPositionPerformanceEvent;
   account?: AccountSnapshot;
   accountSnapshotAvailable?: boolean;
+  positionsSnapshotAvailable?: boolean;
+  positionsSnapshotSkipped?: boolean;
+  positions?: PositionSnapshot[];
+  ordersSnapshotAvailable?: boolean;
+  orders?: OrderSnapshot[];
   rawJson?: string;
   snapshotAvailable?: boolean;
 }
