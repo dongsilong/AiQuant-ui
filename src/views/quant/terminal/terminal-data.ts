@@ -524,7 +524,22 @@ export function accountTrade(
 
 export function mergeTrades(current: TradeRecord[], incoming: TradeRecord[]): TradeRecord[] {
   const rows = new Map<string, TradeRecord>();
-  for (const row of [...current, ...incoming]) rows.set(`${row.symbol}:${row.exchangeTradeId}`, row);
+  for (const row of [...current, ...incoming]) {
+    const key = `${row.symbol}:${row.exchangeTradeId}`;
+    const previous = rows.get(key);
+    rows.set(
+      key,
+      previous
+        ? {
+            ...previous,
+            ...row,
+            customerName: row.customerName || previous.customerName,
+            userId: row.userId === '' ? previous.userId : row.userId,
+            userName: row.userName || previous.userName
+          }
+        : row
+    );
+  }
   return [...rows.values()]
     .toSorted((a, b) => {
       const byTime = b.tradeTime.localeCompare(a.tradeTime);
