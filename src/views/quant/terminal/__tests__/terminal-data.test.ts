@@ -261,6 +261,24 @@ describe('Binance 64-bit ID precision', () => {
     expect(exactIntegerId('9007199254740993')).toBe('9007199254740993');
     expect(exactIntegerId(-1)).toBeUndefined();
   });
+  it('preserves distinct unsafe algo IDs when applying protection updates', () => {
+    const first = parseBinanceAccountEvent(
+      '{"e":"ALGO_UPDATE","o":{"s":"BTCUSDT","aid":9007199254740993,"X":"NEW","S":"SELL","ps":"LONG","o":"STOP_MARKET","q":"1","tp":"60000"}}'
+    );
+    const second = parseBinanceAccountEvent(
+      '{"e":"ALGO_UPDATE","o":{"s":"BTCUSDT","aid":9007199254740995,"X":"NEW","S":"SELL","ps":"LONG","o":"STOP_MARKET","q":"1","tp":"59000"}}'
+    );
+    const firstOrder = first.o as Record<string, unknown>;
+    const secondOrder = second.o as Record<string, unknown>;
+    const rows = updateProtectionOrders(
+      updateProtectionOrders([], firstOrder, 1000),
+      secondOrder,
+      1001
+    );
+
+    expect(rows.map(row => row.algoId).sort()).toEqual(['9007199254740993', '9007199254740995']);
+    expect(rows).toHaveLength(2);
+  });
   it('deduplicates distinct high-ID fills without collision', () => {
     const raw = parseBinanceAccountEvent(
       '{"e":"ORDER_TRADE_UPDATE","o":{"s":"BTCUSDT","S":"BUY","x":"TRADE","i":9007199254740993,"t":9007199254740995,"l":"1","L":"2","T":1000}}'
