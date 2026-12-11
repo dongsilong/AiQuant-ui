@@ -719,7 +719,7 @@ async function refreshDailyBaseline(id: string | number, day: string, generation
 const format = (v: any) => {
   if (v === undefined || v === null || v === '') return '-';
   const text = String(v);
-  const normal = /e/i.test(text) ? Number(v).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : text;
+  const normal = decimal(text) ? decimalString(decimal(text)!) : text;
   return normal.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
 };
 const formatFixed = (v: any, digits: number) => {
@@ -1176,22 +1176,14 @@ function applyPositionPerformanceEvent(event: any) {
   if (old?.updatedAt && event.updatedAt && String(old.updatedAt) > String(event.updatedAt)) return;
   const short = String(event.direction || old?.direction).toUpperCase() === 'SHORT';
   const field = short ? 'lowestPriceSinceEntry' : 'highestPriceSinceEntry';
-  const oldPeak = Number(old?.[field]);
-  const incomingPeak = Number(event[field]);
-  const peak =
-    Number.isFinite(oldPeak) && Number.isFinite(incomingPeak)
-      ? short
-        ? Math.min(oldPeak, incomingPeak)
-        : Math.max(oldPeak, incomingPeak)
-      : event[field];
-  const row: StrategyPositionStateVO = { ...(old || ({} as StrategyPositionStateVO)), ...event, [field]: peak };
-  const oldMaximumReturnRate = Number(old?.maximumReturnRate);
-  const eventMaximumReturnRate = Number(event.maximumReturnRate);
-  if (Number.isFinite(oldMaximumReturnRate) || Number.isFinite(eventMaximumReturnRate)) {
-    row.maximumReturnRate = Number.isFinite(oldMaximumReturnRate) && Number.isFinite(eventMaximumReturnRate)
-      ? Math.max(oldMaximumReturnRate, eventMaximumReturnRate)
-      : Number.isFinite(eventMaximumReturnRate) ? eventMaximumReturnRate : oldMaximumReturnRate;
-  }
+  const peak = short ? decimalMinStrings(old?.[field], event[field]) : decimalMaxStrings(old?.[field], event[field]);
+  const row: StrategyPositionStateVO = {
+    ...(old || ({} as StrategyPositionStateVO)),
+    ...event,
+    [field]: peak ?? event[field]
+  };
+  const maximumReturnRate = decimalMaxStrings(old?.maximumReturnRate, event.maximumReturnRate);
+  if (maximumReturnRate !== undefined) row.maximumReturnRate = maximumReturnRate;
   for (const field of ['highestStep', 'confirmedProtectionStep'] as const) {
     const oldStep = Number(old?.[field]);
     const incomingStep = Number(event[field]);
@@ -1201,13 +1193,8 @@ function applyPositionPerformanceEvent(event: any) {
         : Number.isFinite(incomingStep) ? incomingStep : oldStep;
     }
   }
-  const oldLadderPeak = old?.ladderMaximumReturnRate == null || old.ladderMaximumReturnRate === '' ? undefined : Number(old.ladderMaximumReturnRate);
-  const eventLadderPeak = event.ladderMaximumReturnRate == null || event.ladderMaximumReturnRate === '' ? undefined : Number(event.ladderMaximumReturnRate);
-  if (Number.isFinite(oldLadderPeak) || Number.isFinite(eventLadderPeak)) {
-    row.ladderMaximumReturnRate = Number.isFinite(oldLadderPeak) && Number.isFinite(eventLadderPeak)
-      ? Math.max(oldLadderPeak, eventLadderPeak)
-      : Number.isFinite(eventLadderPeak) ? eventLadderPeak : oldLadderPeak;
-  }
+  const ladderMaximumReturnRate = decimalMaxStrings(old?.ladderMaximumReturnRate, event.ladderMaximumReturnRate);
+  if (ladderMaximumReturnRate !== undefined) row.ladderMaximumReturnRate = ladderMaximumReturnRate;
   row.frozenLeverage = event.frozenLeverage ?? old?.frozenLeverage;
   if (index >= 0) positionHistories.value.splice(index, 1, row);
   else positionHistories.value = [...positionHistories.value, row];
@@ -1673,7 +1660,7 @@ function applyRawAccountEvent(rawJson: string | undefined) {
       if (usdt && account.value && usdt.wb !== undefined) account.value.walletBalance = String(usdt.wb);
       let positionChanged = false;
       for (const item of Array.isArray(raw.a.P) ? raw.a.P : []) {
-        if (!item.s || item.pa === undefined || !Number.isFinite(Number(item.pa))) continue;
+        if (!item.s || decimalSign(item.pa) === undefined) continue;
         const index = positions.value.findIndex(p => p.symbol === item.s && (p.side || 'BOTH') === (item.ps || 'BOTH'));
         const previous = positions.value[index];
         const row = mergeAccountPosition(previous, item);
