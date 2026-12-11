@@ -100,7 +100,7 @@ describe('position maximum return calculation', () => {
   });
 
   it('never reports a maximum below the currently displayed return rate', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [history], 105)).toBe(105);
+    expect(positionMaximumReturnRate(position, 'account-1', [history], '105')).toBe('105');
   });
 
   it('uses current return rate as the maximum until a higher live sample arrives', () => {
@@ -114,7 +114,13 @@ describe('position maximum return calculation', () => {
   });
 
   it('does not attach a previous position peak to a new entry at a different price', () => {
-    expect(positionMaximumReturnRate({ ...position, entryPrice: '2.5' }, 'account-1', [history], 4)).toBe(4);
+    expect(positionMaximumReturnRate({ ...position, entryPrice: '2.5' }, 'account-1', [history], '4')).toBe('4');
+  });
+
+  it('preserves return-rate precision beyond the JavaScript safe integer range', () => {
+    expect(positionMaximumReturnRate(position, 'account-1', [
+      { ...history, maximumReturnRate: '9007199254740993.123' }
+    ])).toBe('9007199254740993.123');
   });
 });
 
