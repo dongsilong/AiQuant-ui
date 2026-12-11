@@ -8,7 +8,7 @@ import { useUserStore } from '@/store/modules/user';
 import { getToken } from '@/utils/auth';
 import { decryptBase64, decryptWithAes, encryptBase64, encryptWithAes, generateAesKey } from '@/utils/crypto';
 import { errorCode } from '@/utils/errorCode';
-import { decrypt, encrypt } from '@/utils/jsencrypt';
+import { decrypt, encrypt, getResponsePublicKey } from '@/utils/jsencrypt';
 import { blobValidate, tansParams } from '@/utils/ruoyi';
 import { saveBlob } from '@/utils/save';
 
@@ -16,6 +16,7 @@ import { saveBlob } from '@/utils/save';
 const axios = axiosModule as any;
 
 const encryptHeader = 'encrypt-key';
+const responsePublicKeyHeader = 'encrypt-public-key';
 let downloadLoadingInstance: LoadingInstance | undefined;
 // 是否显示重新登录
 export const isRelogin = { show: false };
@@ -153,6 +154,7 @@ service.interceptors.request.use(
       }
     }
     if (import.meta.env.VITE_APP_ENCRYPT === 'true') {
+      config.headers[responsePublicKeyHeader] = getResponsePublicKey();
       // 当开启参数加密
       if (isEncrypt && (config.method === 'post' || config.method === 'put')) {
         // 生成一个 AES 密钥
