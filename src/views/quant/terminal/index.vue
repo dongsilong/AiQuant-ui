@@ -1162,10 +1162,6 @@ function mergePositionHistories(rows: StrategyPositionStateVO[]) {
 }
 
 function applyPositionPerformanceEvent(event: StrategyPositionPerformanceEvent) {
-  if (event.type === 'CONNECTED') {
-    void refreshPositionHistories();
-    return;
-  }
   if (String(event.credentialId) !== String(credentialId.value)) return;
   const index = positionHistories.value.findIndex(
     item =>
