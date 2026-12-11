@@ -285,8 +285,8 @@ export interface StrategyPreflightResult {
     symbolId: number | string;
     symbol?: string;
     intervalCode?: string;
-    openRatio?: number;
-    stopLossRatio?: number;
+    openRatio?: string;
+    stopLossRatio?: string;
     leverage?: number;
     marginMode?: string;
   }>;
