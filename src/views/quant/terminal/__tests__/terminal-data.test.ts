@@ -15,6 +15,7 @@ import {
   mergeTrades,
   parseBinanceAccountEvent,
   positionMetrics,
+  positionMetricStrings,
   aggregateLivePositionPnl,
   aggregateSnapshotPositionPnl,
   positionMaximumReturnRate,
@@ -289,6 +290,34 @@ describe('terminal account data', () => {
     };
     const marks = new Map([['PUMPUSDT', { price: '100000000000000000001', receivedAt: 10000 }]]);
     expect(aggregateLivePositionPnl([tiny], marks, 10000)).toBe('0.000000000000000003');
+  });
+  it('keeps single-position monetary display values exact beyond Number precision', () => {
+    const result = positionMetricStrings({
+      ...position,
+      quantity: '9007199254740993.123',
+      entryPrice: '1',
+      markPrice: '1.000000000000000001',
+      unrealizedPnl: '9007199254740993.123',
+      margin: '9007199254740993.123',
+      leverage: 1
+    });
+    expect(result.unrealizedPnlText).toBe('9007199254740993.123');
+    expect(result.notionalText).toBe('9007199254740994.0237199254740993');
+    expect(result.returnRateText).toBe('100');
+  });
+  it('preserves tiny single-position monetary values and ROI as decimal strings', () => {
+    const result = positionMetricStrings({
+      ...position,
+      quantity: '0.000000000000000003',
+      entryPrice: '100000000000000000000',
+      markPrice: '100000000000000000001',
+      unrealizedPnl: '0',
+      margin: '0.000000000000000003',
+      leverage: 1
+    });
+    expect(result.unrealizedPnlText).toBe('0.000000000000000003');
+    expect(result.notionalText).toBe('300.000000000000000003');
+    expect(result.returnRateText).toBe('100');
   });
   it('calculates notional and PnL from high-precision decimal quantity and price strings', () => {
     const result = positionMetrics({
