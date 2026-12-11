@@ -3,6 +3,7 @@ import {
   accountTrade,
   accountStreamRetryDelay,
   exactCloseQuantity,
+  decimalSign,
   exactIntegerId,
   liveTradePage,
   mergeAccountPosition,
@@ -184,6 +185,15 @@ describe('account SSE reconnect backoff', () => {
     expect([0, 1, 2, 3, 4].map(count => accountStreamRetryDelay(count))).toEqual([
       3000, 6000, 12000, 24000, 30000
     ]);
+  });
+});
+
+describe('exact decimal position quantity checks', () => {
+  it('recognizes positive, negative and zero quantities without floating-point conversion', () => {
+    expect(decimalSign('0.00000000000000000001')).toBe(1);
+    expect(decimalSign('-12345678901234567890.0000000000000001')).toBe(-1);
+    expect(decimalSign('0.00000000000000000000')).toBe(0);
+    expect(decimalSign('invalid')).toBeUndefined();
   });
 });
 
