@@ -241,16 +241,21 @@ export interface StrategyVO extends BaseEntity {
   strategyType?: string;
   maxOpenCount?: number;
   defaultInterval?: string;
-  defaultOpenRatio?: string | number;
-  defaultStopLossRatio?: string | number;
-  stopLossRatio?: string | number;
-  hardStopMarginLossRatio?: string | number;
+  defaultOpenRatio?: string;
+  defaultStopLossRatio?: string;
+  stopLossRatio?: string;
+  hardStopMarginLossRatio?: string;
   defaultLeverage?: number;
   defaultMarginMode?: string;
   paramsJson?: string;
   status: string;
 }
-export type StrategyForm = Partial<StrategyVO> & Pick<StrategyVO, 'strategyName' | 'pluginCode'>;
+export type StrategyForm = Partial<Omit<StrategyVO, 'defaultOpenRatio' | 'defaultStopLossRatio' | 'stopLossRatio' | 'hardStopMarginLossRatio'>> & Pick<StrategyVO, 'strategyName' | 'pluginCode'> & {
+  defaultOpenRatio?: string;
+  defaultStopLossRatio?: string;
+  stopLossRatio?: string;
+  hardStopMarginLossRatio?: string;
+};
 export interface StrategyAccountBinding {
   id?: number | string;
   strategyId?: number | string;
@@ -268,9 +273,9 @@ export interface StrategySymbolBinding {
   strategyId?: number | string;
   symbolId: number | string;
   intervalCode?: string;
-  openRatio?: string | number;
-  stopLossRatio?: string | number;
-  hardStopMarginLossRatio?: string | number;
+  openRatio?: string;
+  stopLossRatio?: string;
+  hardStopMarginLossRatio?: string;
   leverage?: number;
   marginMode?: string;
   paramsJson?: string;
