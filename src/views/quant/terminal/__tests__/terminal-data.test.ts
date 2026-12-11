@@ -276,7 +276,7 @@ describe('Binance 64-bit ID precision', () => {
       1001
     );
 
-    expect(rows.map(row => row.algoId).sort()).toEqual(['9007199254740993', '9007199254740995']);
+    expect(rows.map(row => row.algoId).toSorted()).toEqual(['9007199254740993', '9007199254740995']);
     expect(rows).toHaveLength(2);
   });
   it('deduplicates distinct high-ID fills without collision', () => {
@@ -362,7 +362,7 @@ describe('terminal account data', () => {
       entryPrice: '100000000000000000000',
       markPrice: '100000000000000000001',
       unrealizedPnl: '0'
-    });
+    }, '100000000000000000001');
     expect(result.unrealizedPnl).toBe('0.000000000000000003');
     expect(result.notional).toBe('300.000000000000000003');
   });
@@ -391,7 +391,7 @@ describe('terminal account data', () => {
   it('values a negative BOTH position as short', () => {
     const result = positionMetrics({ ...position, side: 'BOTH', quantity: '-100' }, 1.98);
     expect(result.unrealizedPnl).toBe('2');
-    expect(result.returnRate).toBe('10.10101010');
+    expect(result.returnRate).toBe('10.1010101');
   });
   it('preserves snapshot fields absent from ACCOUNT_UPDATE and ignores isolated wallet', () => {
     const result = mergeAccountPosition(position, {
