@@ -201,6 +201,15 @@ export function decimalMaxStrings(...values: unknown[]): string | undefined {
   return maximum ? decimalString(maximum) : undefined;
 }
 
+export function decimalMinStrings(...values: unknown[]): string | undefined {
+  let minimum: Decimal | undefined;
+  for (const value of values) {
+    const parsed = decimal(value);
+    if (parsed && (!minimum || decimalCompare(decimalString(parsed), decimalString(minimum)) === -1)) minimum = parsed;
+  }
+  return minimum ? decimalString(minimum) : undefined;
+}
+
 function numeric(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const number = Number(value);
