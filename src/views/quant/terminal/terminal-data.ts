@@ -257,6 +257,7 @@ export function positionMetricStrings(item: PositionSnapshot, liveMark?: number 
     ? divideDecimal(multiplyDecimal(pnl, { coefficient: 100n, scale: 0 }), margin, 8)
     : undefined;
   return {
+    markPriceText: validMark ? decimalString(validMark) : undefined,
     unrealizedPnlText: pnl ? decimalString(pnl) : undefined,
     notionalText: notional ? decimalString(notional) : undefined,
     returnRateText: returnRate ? decimalString(returnRate) : undefined
