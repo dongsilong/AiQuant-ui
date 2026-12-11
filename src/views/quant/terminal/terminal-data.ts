@@ -507,7 +507,7 @@ export function accountTrade(
     return undefined;
   return {
     id: `${raw.s}:${tradeId}`,
-    credentialId,
+    credentialId: String(credentialId),
     customerName: '',
     userId: '',
     symbol: String(raw.s),
