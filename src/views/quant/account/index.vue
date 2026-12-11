@@ -157,13 +157,7 @@
           <dict-tag :options="quant_position_direction" :value="closeForm.direction" />
         </el-form-item>
         <el-form-item label="平仓数量">
-          <el-input-number
-            v-model="closeForm.quantity"
-            :max="closeForm.maxQuantity"
-            :min="0"
-            :precision="12"
-            controls-position="right"
-          />
+          <el-input v-model="closeForm.quantity" inputmode="decimal" placeholder="请输入平仓数量" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -192,7 +186,7 @@ import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/pric
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
 const positionDirection = (item: { side?: string; quantity?: string | number }) =>
-  item.side === 'BOTH' ? (Number(item.quantity) < 0 ? 'SHORT' : 'LONG') : item.side;
+  item.side === 'BOTH' ? (decimalParts(item.quantity)?.coefficient ?? 0n) < 0n ? 'SHORT' : 'LONG' : item.side;
 
 const loading = ref(false);
 const loadingTab = ref(false);
@@ -214,25 +208,64 @@ const tradeTimeRange = ref<string[]>([]);
 const syncLoading = ref(false);
 const closeDialogVisible = ref(false);
 const closeLoading = ref(false);
-const closeForm = reactive({ symbol: '', positionSide: '', direction: '', side: '', quantity: 0, maxQuantity: 0 });
+const closeForm = reactive({ symbol: '', positionSide: '', direction: '', side: '', quantity: '', maxQuantity: '' });
+
+const decimalParts = (value: string | number | undefined): { coefficient: bigint; scale: number } | undefined => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const match = String(value).trim().match(/^([+-]?)(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$/);
+  if (!match) return undefined;
+  const fraction = match[3] || '';
+  const exponent = Number(match[4] || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 100) return undefined;
+  let coefficient = BigInt(`${match[2]}${fraction}`) * (match[1] === '-' ? -1n : 1n);
+  let scale = fraction.length - exponent;
+  if (scale < 0) {
+    coefficient *= 10n ** BigInt(-scale);
+    scale = 0;
+  }
+  while (scale > 0 && coefficient % 10n === 0n) {
+    coefficient /= 10n;
+    scale--;
+  }
+  return { coefficient, scale };
+};
+
+const formatParts = ({ coefficient, scale }: { coefficient: bigint; scale: number }) => {
+  const negative = coefficient < 0n;
+  const digits = (negative ? -coefficient : coefficient).toString().padStart(scale + 1, '0');
+  const whole = scale ? digits.slice(0, -scale) : digits;
+  const fraction = scale ? digits.slice(-scale).replace(/0+$/, '') : '';
+  return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
+};
 
 const formatDecimal = (value: string | number | undefined) => {
-  if (value === undefined || value === null || value === '') return '-';
-  const text = String(value);
-  return text.includes('E') || text.includes('e')
-    ? Number(text).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })
-    : text.replace(/\.0+$/, '').replace(/(\.[0-9]*?)0+$/, '$1');
+  const parts = decimalParts(value);
+  return parts ? formatParts(parts) : '-';
 };
 
 const formatAmount = (quantity: string | number, price: string | number) => {
-  const amount = Number(quantity) * Number(price);
-  return Number.isFinite(amount) ? formatDecimal(amount) : '-';
+  const left = decimalParts(quantity);
+  const right = decimalParts(price);
+  return left && right
+    ? formatParts({ coefficient: left.coefficient * right.coefficient, scale: left.scale + right.scale })
+    : '-';
+};
+
+const divideDecimal = (numerator: { coefficient: bigint; scale: number }, denominator: { coefficient: bigint; scale: number }, precision = 6) => {
+  if (denominator.coefficient === 0n) return undefined;
+  const negative = (numerator.coefficient < 0n) !== (denominator.coefficient < 0n);
+  const top = (numerator.coefficient < 0n ? -numerator.coefficient : numerator.coefficient) * 10n ** BigInt(precision + denominator.scale);
+  const bottom = (denominator.coefficient < 0n ? -denominator.coefficient : denominator.coefficient) * 10n ** BigInt(numerator.scale);
+  let quotient = top / bottom;
+  if ((top % bottom) * 2n >= bottom) quotient++;
+  return { coefficient: negative ? -quotient : quotient, scale: precision };
 };
 
 const formatRoi = (pnl: string | number, margin: string | number) => {
-  const denominator = Number(margin);
-  if (!Number.isFinite(denominator) || denominator === 0) return '-';
-  return `${formatDecimal((Number(pnl) / denominator) * 100)}%`;
+  const numerator = decimalParts(pnl);
+  const denominator = decimalParts(margin);
+  if (!numerator || !denominator || denominator.coefficient === 0n) return '-';
+  return `${formatParts(divideDecimal({ coefficient: numerator.coefficient * 100n, scale: numerator.scale }, denominator))}%`;
 };
 
 const summaryItems = computed(() => [
@@ -310,18 +343,29 @@ const submitCancel = async (row: OrderSnapshot) => {
 };
 
 const openClose = (row: PositionSnapshot) => {
-  const quantity = Number(row.quantity);
+  const quantity = decimalParts(row.quantity);
+  if (!quantity || quantity.coefficient === 0n) return;
+  const absoluteQuantity = formatParts({ ...quantity, coefficient: quantity.coefficient < 0n ? -quantity.coefficient : quantity.coefficient });
   closeForm.symbol = row.symbol;
   closeForm.positionSide = row.side;
   closeForm.direction = positionDirection(row) || '';
-  closeForm.side = row.side === 'SHORT' ? 'BUY' : row.side === 'LONG' ? 'SELL' : quantity >= 0 ? 'SELL' : 'BUY';
-  closeForm.quantity = Math.abs(quantity);
-  closeForm.maxQuantity = Math.abs(quantity);
+  closeForm.side = row.side === 'SHORT' ? 'BUY' : row.side === 'LONG' ? 'SELL' : quantity.coefficient < 0n ? 'BUY' : 'SELL';
+  closeForm.quantity = absoluteQuantity;
+  closeForm.maxQuantity = absoluteQuantity;
   closeDialogVisible.value = true;
 };
 
 const submitClose = async () => {
-  if (!credentialId.value || closeForm.quantity <= 0) return;
+  const quantity = decimalParts(closeForm.quantity);
+  const maximum = decimalParts(closeForm.maxQuantity);
+  if (!credentialId.value || !quantity || quantity.coefficient <= 0n || !maximum) return;
+  const exceedsMaximum = quantity.scale <= maximum.scale
+    ? quantity.coefficient * 10n ** BigInt(maximum.scale - quantity.scale) > maximum.coefficient
+    : quantity.coefficient > maximum.coefficient * 10n ** BigInt(quantity.scale - maximum.scale);
+  if (exceedsMaximum) {
+    ElMessage.warning('平仓数量不能超过当前持仓数量');
+    return;
+  }
   closeLoading.value = true;
   try {
     await closePosition({
@@ -329,7 +373,7 @@ const submitClose = async () => {
       symbol: closeForm.symbol,
       side: closeForm.side,
       positionSide: closeForm.positionSide,
-      quantity: closeForm.quantity,
+      quantity: formatParts(quantity),
       idempotencyKey: crypto.randomUUID()
     });
     closeDialogVisible.value = false;
