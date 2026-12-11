@@ -351,38 +351,42 @@ export function aggregateLivePositionPnl(
   return decimalString(total);
 }
 
+function samePositionEntryPrice(left: unknown, right: unknown): boolean {
+  const a = decimal(left);
+  const b = decimal(right);
+  if (!a || !b || b.coefficient <= 0n) return false;
+  const [leftValue, rightValue, scale] = alignDecimal(a, b);
+  const difference = leftValue >= rightValue ? leftValue - rightValue : rightValue - leftValue;
+  const absoluteDifference: Decimal = { coefficient: difference, scale };
+  const relativeTolerance = multiplyDecimal(b, { coefficient: 1n, scale: 6 });
+  const absoluteTolerance: Decimal = { coefficient: 1n, scale: 8 };
+  return decimalCompare(decimalString(absoluteDifference), decimalString(relativeTolerance))! <= 0
+    || decimalCompare(decimalString(absoluteDifference), decimalString(absoluteTolerance))! <= 0;
+}
+
 /** Return the highest Binance-style return-rate sample for this position cycle. */
 export function positionMaximumReturnRate(
   position: PositionSnapshot,
   credentialId: string | number | undefined,
   histories: readonly StrategyPositionStateVO[],
-  currentReturnRate?: number
-): number | undefined {
-  const quantity = numeric(position.quantity);
-  const positionEntry = numeric(position.entryPrice);
+  currentReturnRate?: string
+): string | undefined {
+  const quantity = decimal(position.quantity);
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
       ? position.side
-      : quantity !== undefined && quantity < 0
+      : quantity !== undefined && quantity.coefficient < 0n
         ? 'SHORT'
         : 'LONG';
-  const entryTolerance = positionEntry === undefined ? undefined : Math.max(positionEntry * 0.000001, 0.00000001);
   const matching = histories.filter(
     item =>
       credentialId !== undefined &&
       String(item.credentialId) === String(credentialId) &&
       item.symbol?.toUpperCase() === position.symbol.toUpperCase() &&
       item.direction?.toUpperCase() === direction &&
-      entryTolerance !== undefined &&
-      numeric(item.entryPrice) !== undefined &&
-      Math.abs(numeric(item.entryPrice)! - positionEntry!) <= entryTolerance
+      samePositionEntryPrice(item.entryPrice, position.entryPrice)
   );
-  const rates = matching.flatMap(item => {
-    const rate = numeric(item.maximumReturnRate);
-    return rate === undefined || !Number.isFinite(rate) ? [] : [rate];
-  });
-  if (currentReturnRate !== undefined && Number.isFinite(currentReturnRate)) rates.push(currentReturnRate);
-  return rates.length ? Math.max(0, ...rates) : undefined;
+  return decimalMaxStrings('0', ...matching.map(item => item.maximumReturnRate), currentReturnRate);
 }
 
 /**
@@ -393,16 +397,14 @@ export function positionLadderMetrics(
   position: PositionSnapshot,
   credentialId: string | number | undefined,
   histories: readonly StrategyPositionStateVO[]
-): { maximumReturnRate?: number; highestStep?: number; confirmedProtectionStep?: number } {
-  const quantity = numeric(position.quantity);
-  const positionEntry = numeric(position.entryPrice);
+): { maximumReturnRate?: string; highestStep?: number; confirmedProtectionStep?: number } {
+  const quantity = decimal(position.quantity);
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
       ? position.side
-      : quantity !== undefined && quantity < 0
+      : quantity !== undefined && quantity.coefficient < 0n
         ? 'SHORT'
         : 'LONG';
-  const entryTolerance = positionEntry === undefined ? undefined : Math.max(positionEntry * 0.000001, 0.00000001);
   const matching = histories.filter(
     item =>
       credentialId !== undefined &&
@@ -411,16 +413,13 @@ export function positionLadderMetrics(
       item.direction?.toUpperCase() === direction &&
       item.pluginCode?.toLowerCase() === 'kline_slope_rate' &&
       item.status?.toUpperCase() !== 'CLOSED' &&
-      numeric(item.positionQty ?? item.initialPositionQty) !== undefined &&
-      numeric(item.positionQty ?? item.initialPositionQty)! > 0 &&
-      entryTolerance !== undefined &&
-      numeric(item.entryPrice) !== undefined &&
-      Math.abs(numeric(item.entryPrice)! - positionEntry!) <= entryTolerance
+      (decimal(item.positionQty ?? item.initialPositionQty)?.coefficient ?? 0n) > 0n &&
+      samePositionEntryPrice(item.entryPrice, position.entryPrice)
   );
   const state = matching.toSorted((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''))).at(-1);
   if (!state) return {};
 
-  const maximumReturnRate = numeric(state.ladderMaximumReturnRate);
+  const maximumReturnRate = decimal(state.ladderMaximumReturnRate) ? decimalString(decimal(state.ladderMaximumReturnRate)!) : undefined;
   const highestStep = numeric(state.highestStep);
   const confirmedProtectionStep = numeric(state.confirmedProtectionStep);
   return {
