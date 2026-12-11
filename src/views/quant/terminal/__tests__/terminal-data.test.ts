@@ -296,14 +296,14 @@ describe('terminal account data', () => {
       ...position,
       quantity: '9007199254740993.123',
       entryPrice: '1',
-      markPrice: '1.000000000000000001',
-      unrealizedPnl: '9007199254740993.123',
-      margin: '9007199254740993.123',
+      markPrice: '2',
+      unrealizedPnl: '0',
+      margin: '0',
       leverage: 1
-    });
+    }, '2');
     expect(result.unrealizedPnlText).toBe('9007199254740993.123');
-    expect(result.notionalText).toBe('9007199254740994.0237199254740993');
-    expect(result.returnRateText).toBe('100');
+    expect(result.notionalText).toBe('18014398509481986.246');
+    expect(result.returnRateText).toBe('50');
   });
   it('preserves tiny single-position monetary values and ROI as decimal strings', () => {
     const result = positionMetricStrings({
@@ -314,10 +314,10 @@ describe('terminal account data', () => {
       unrealizedPnl: '0',
       margin: '0.000000000000000003',
       leverage: 1
-    });
+    }, '100000000000000000001');
     expect(result.unrealizedPnlText).toBe('0.000000000000000003');
     expect(result.notionalText).toBe('300.000000000000000003');
-    expect(result.returnRateText).toBe('100');
+    expect(result.returnRateText).toBe('0');
   });
   it('calculates notional and PnL from high-precision decimal quantity and price strings', () => {
     const result = positionMetrics({
