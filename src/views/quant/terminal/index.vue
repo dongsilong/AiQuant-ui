@@ -494,7 +494,7 @@ import { cacheQuantSymbolTickSize, ensureQuantSymbolTickSizes, formatQuantPrice,
 import type {
   AccountSnapshot, DailyAccountBaseline, CancelOrderForm, ClosePositionForm,
   CredentialVO, KlineSnapshot, OrderSnapshot, PositionSnapshot, ProtectionOrderSnapshot,
-  PriceSnapshot, SymbolVO, StrategyInstanceVO, StrategyPositionStateVO, StrategyPositionPerformanceEvent,
+  PriceSnapshot, SymbolVO, StrategyInstanceVO, StrategyPositionStateVO, StrategyPositionPerformanceEvent, QuantAccountStreamEvent,
   StrategySymbolBinding, StrategyVO, TradeRecord
 } from '@/api/quant/types';
 
@@ -1597,7 +1597,7 @@ function connect() {
         'quant.market',
         data => {
           try {
-            const event = JSON.parse(data);
+            const event = JSON.parse(data) as QuantAccountStreamEvent;
             applyEvent(event);
             if (event.type === 'ERROR' || event.type === 'DISCONNECTED') reconnect();
           } catch {
