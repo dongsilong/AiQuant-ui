@@ -184,6 +184,23 @@ export function decimalSign(value: unknown): -1 | 0 | 1 | undefined {
   return parsed ? parsed.coefficient < 0n ? -1 : parsed.coefficient > 0n ? 1 : 0 : undefined;
 }
 
+export function decimalCompare(left: unknown, right: unknown): -1 | 0 | 1 | undefined {
+  const a = decimal(left);
+  const b = decimal(right);
+  if (!a || !b) return undefined;
+  const [leftValue, rightValue] = alignDecimal(a, b);
+  return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+}
+
+export function decimalMaxStrings(...values: unknown[]): string | undefined {
+  let maximum: Decimal | undefined;
+  for (const value of values) {
+    const parsed = decimal(value);
+    if (parsed && (!maximum || decimalCompare(decimalString(parsed), decimalString(maximum)) === 1)) maximum = parsed;
+  }
+  return maximum ? decimalString(maximum) : undefined;
+}
+
 function numeric(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const number = Number(value);
@@ -282,10 +299,10 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
     : undefined;
   return {
     ...item,
-    markPrice: validMark ? decimalNumber(validMark) : undefined,
-    unrealizedPnl: pnl ? decimalNumber(pnl) : undefined,
-    notional: notional ? decimalNumber(notional) : undefined,
-    returnRate: returnRate ? decimalNumber(returnRate) : undefined
+    markPrice: validMark ? decimalString(validMark) : undefined,
+    unrealizedPnl: pnl ? decimalString(pnl) : undefined,
+    notional: notional ? decimalString(notional) : undefined,
+    returnRate: returnRate ? decimalString(returnRate) : undefined
   };
 }
 
