@@ -43,13 +43,7 @@
       </el-col>
       <el-col :span="8">
         <el-form-item label="默认开仓比例">
-          <el-input-number
-            :model-value="Number(form.defaultOpenRatio || 0)"
-            :min="0.000001"
-            :max="1"
-            :step="0.01"
-            @update:model-value="value => (form.defaultOpenRatio = Number(value))"
-          />
+          <el-input v-model="form.defaultOpenRatio" type="number" />
         </el-form-item>
       </el-col>
       <el-col :span="8">
@@ -57,13 +51,7 @@
       </el-col>
       <el-col :span="8">
         <el-form-item label="默认止损比例">
-          <el-input-number
-            :model-value="Number(form.defaultStopLossRatio || 0)"
-            :min="0.000001"
-            :max="0.999999"
-            :step="0.01"
-            @update:model-value="value => (form.defaultStopLossRatio = Number(value))"
-          />
+          <el-input v-model="form.defaultStopLossRatio" type="number" />
         </el-form-item>
       </el-col>
     </el-row>
@@ -107,12 +95,12 @@
       </el-table-column>
       <el-table-column label="开仓比例" width="140">
         <template #default="scope">
-          <el-input-number v-model="scope.row.openRatio" :min="0.000001" :max="1" :step="0.01" />
+          <el-input v-model="scope.row.openRatio" type="number" />
         </template>
       </el-table-column>
       <el-table-column label="止损比例" width="140">
         <template #default="scope">
-          <el-input-number v-model="scope.row.stopLossRatio" :min="0.000001" :max="0.999999" :step="0.01" />
+          <el-input v-model="scope.row.stopLossRatio" type="number" />
         </template>
       </el-table-column>
       <el-table-column label="杠杆" width="140">
