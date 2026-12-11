@@ -1652,7 +1652,7 @@ function applyRawAccountEvent(rawJson: string | undefined) {
     if (raw.e === 'ACCOUNT_UPDATE' && raw.a) {
       accountRevision++;
       const eventPositionRevision = ++positionRevision;
-      const usdt = (raw.a.B || []).find((item: any) => item.a === 'USDT');
+      const usdt = (raw.a.B || []).find(item => item.a === 'USDT');
       if (usdt && account.value && usdt.wb !== undefined) account.value.walletBalance = String(usdt.wb);
       let positionChanged = false;
       for (const item of Array.isArray(raw.a.P) ? raw.a.P : []) {
