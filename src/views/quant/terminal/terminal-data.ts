@@ -135,6 +135,11 @@ function decimalNumber(value: Decimal): number {
   return Number(`${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`);
 }
 
+export function decimalSign(value: unknown): -1 | 0 | 1 | undefined {
+  const parsed = decimal(value);
+  return parsed ? parsed.coefficient < 0n ? -1 : parsed.coefficient > 0n ? 1 : 0 : undefined;
+}
+
 function numeric(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const number = Number(value);
