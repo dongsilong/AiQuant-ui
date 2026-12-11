@@ -166,6 +166,7 @@
 </template>
 <script lang="ts" setup>
 import type { SymbolQuery, SymbolVO, WebSocketTransportInfo, UnresolvedLiveDispatch } from '@/api/quant/types';
+import { displayDecimal } from '../components/ledger-display';
 import { listSymbol, syncSymbol, toggleSymbolFavorite, getWebSocketTransport, switchWebSocketTransport, listUnresolvedLiveDispatches, recheckUnresolvedLiveDispatch } from '@/api/quant';
 import { useUserStore } from '@/store/modules/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -278,12 +279,7 @@ const queryParams = reactive<SymbolQuery>({
 });
 const formatDecimal = (value: string | number | undefined) => {
   if (value === undefined || value === null || value === '') return '—';
-  const text = String(value);
-  if (/e/i.test(text)) {
-    const expanded = Number(value).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 16 });
-    return expanded.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
-  }
-  return text.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+  return displayDecimal(value);
 };
 /** 搜索按钮操作 */
 const handleQuery = () => {
