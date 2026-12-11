@@ -1007,7 +1007,7 @@ function renderIndicators() {
 function renderOverlays() {
   if (!chart.value) return;
   const currentPositions = positionRows.value.filter(item => item.symbol === symbol.value);
-  const currentOrders = orders.value.filter(item => item.symbol === symbol.value && Number(item.price) > 0);
+  const currentOrders = orders.value.filter(item => item.symbol === symbol.value && decimalSign(item.price) === 1);
   const lines = [
     ...currentPositions.flatMap(item => [
       { key: `position:${item.symbol}:${item.side}:entry`, value: Number(item.entryPrice), color: '#409eff' },
