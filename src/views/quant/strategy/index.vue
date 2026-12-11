@@ -306,7 +306,7 @@
 
 <script lang="ts" setup>
 import { formatQuantLocalTime } from '@/utils/quant-time';
-import { displayDecimal } from '@/views/quant/components/ledger-display';
+import { displayDecimal } from '../components/ledger-display';
 import type {
   CredentialVO,
   StrategyForm,
