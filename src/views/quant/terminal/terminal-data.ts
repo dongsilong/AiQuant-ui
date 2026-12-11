@@ -222,7 +222,7 @@ export function exactCloseQuantity(value: string): string | undefined {
   return /[1-9]/.test(positive) ? positive : undefined;
 }
 
-export function positionMetrics(item: PositionSnapshot, liveMark?: number | string) {
+function positionPnl(item: PositionSnapshot, liveMark?: number | string): Decimal | undefined {
   const freshMark = decimal(liveMark);
   const mark = freshMark && freshMark.coefficient > 0n ? freshMark : decimal(item.markPrice);
   const validMark = mark && mark.coefficient > 0n ? mark : undefined;
@@ -236,7 +236,15 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
     const absoluteQuantity = { ...quantity, coefficient: quantity.coefficient < 0n ? -quantity.coefficient : quantity.coefficient };
     calculated = multiplyDecimal({ coefficient: difference, scale }, absoluteQuantity);
   }
-  const pnl = freshMark && freshMark.coefficient > 0n ? calculated : decimal(item.unrealizedPnl) ?? calculated;
+  return freshMark && freshMark.coefficient > 0n ? calculated : decimal(item.unrealizedPnl) ?? calculated;
+}
+
+export function positionMetrics(item: PositionSnapshot, liveMark?: number | string) {
+  const freshMark = decimal(liveMark);
+  const mark = freshMark && freshMark.coefficient > 0n ? freshMark : decimal(item.markPrice);
+  const validMark = mark && mark.coefficient > 0n ? mark : undefined;
+  const quantity = decimal(item.quantity);
+  const pnl = positionPnl(item, liveMark);
   const notional = validMark && quantity
     ? multiplyDecimal({ ...quantity, coefficient: quantity.coefficient < 0n ? -quantity.coefficient : quantity.coefficient }, validMark)
     : undefined;
@@ -256,8 +264,8 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
   };
 }
 
-/** Sum exchange-snapshot PnL as a display fallback when fresh mark samples are unavailable. */
-export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSnapshot>): number | undefined {
+/** Sum exchange-snapshot PnL as an exact decimal string for account-level calculations. */
+export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSnapshot>): string | undefined {
   let total: Decimal = { coefficient: 0n, scale: 0 };
   for (const position of positions) {
     const quantity = decimal(position.quantity);
@@ -267,7 +275,7 @@ export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSn
     if (!pnl) return undefined;
     total = addDecimal(total, pnl);
   }
-  return decimalNumber(total);
+  return decimalString(total);
 }
 
 /** Sum unrealized PnL only when every open position has a fresh mark-price sample. */
@@ -276,7 +284,7 @@ export function aggregateLivePositionPnl(
   marks: ReadonlyMap<string, { price: string; receivedAt: number }>,
   now: number,
   maxAgeMs = 3000
-): number | undefined {
+): string | undefined {
   let total: Decimal = { coefficient: 0n, scale: 0 };
   for (const position of positions) {
     const quantity = decimal(position.quantity);
@@ -285,11 +293,11 @@ export function aggregateLivePositionPnl(
     const mark = marks.get(position.symbol.toUpperCase());
     const markPrice = decimal(mark?.price);
     if (!mark || !markPrice || markPrice.coefficient <= 0n || mark.receivedAt > now || now - mark.receivedAt > maxAgeMs) return undefined;
-    const pnl = decimal(positionMetrics(position, mark.price).unrealizedPnl);
+    const pnl = positionPnl(position, mark.price);
     if (!pnl) return undefined;
     total = addDecimal(total, pnl);
   }
-  return decimalNumber(total);
+  return decimalString(total);
 }
 
 /** Return the highest Binance-style return-rate sample for this position cycle. */
