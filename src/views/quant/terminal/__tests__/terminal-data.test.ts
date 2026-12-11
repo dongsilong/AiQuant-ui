@@ -408,6 +408,16 @@ describe('terminal account data', () => {
     expect(trade.price).toBe('3');
     expect(mergeTrades([trade], [trade])).toHaveLength(1);
   });
+  it('preserves REST-enriched trade identity when a live duplicate arrives', () => {
+    const trade = accountTrade(fill, 'account', () => '2026-10-09 12:00:00')!;
+    const enriched = { ...trade, customerName: '账户客户', userId: 'user-1', userName: '交易用户' };
+    const [merged] = mergeTrades([enriched], [trade]);
+    expect(merged.customerName).toBe('账户客户');
+    expect(merged.userId).toBe('user-1');
+    expect(merged.userName).toBe('交易用户');
+    expect(merged.quantity).toBe(trade.quantity);
+    expect(merged.price).toBe(trade.price);
+  });
 
   it('accepts tiny positive exchange quantities and prices without Number underflow', () => {
     const trade = accountTrade({
