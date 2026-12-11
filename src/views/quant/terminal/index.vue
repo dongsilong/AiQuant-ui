@@ -247,7 +247,7 @@
               </el-table-column>
               <el-table-column label="数量 / 名义价值 U" min-width="150">
                 <template #default="scope">
-                  {{ format(scope.row.quantity) }} / {{ formatFixed(scope.row.notional, 2) }}
+                  {{ format(scope.row.quantity) }} / {{ formatFixed(scope.row.notionalText, 2) }}
                 </template>
               </el-table-column>
               <el-table-column label="开仓均价" min-width="100">
@@ -257,11 +257,11 @@
                 <template #default="scope">{{ formatQuantPrice(scope.row.symbol, scope.row.markPrice) }}</template>
               </el-table-column>
               <el-table-column label="未实现盈亏" min-width="100">
-                <template #default="scope"><strong>{{ formatFixed(scope.row.unrealizedPnl, 3) }}</strong></template>
+                <template #default="scope"><strong>{{ formatFixed(scope.row.unrealizedPnlText, 3) }}</strong></template>
               </el-table-column>
               <el-table-column label="回报率" min-width="80" align="center">
                 <template #default="scope">
-                  {{ scope.row.returnRate === undefined ? '-' : `${formatFixed(scope.row.returnRate, 2)}%` }}
+                  {{ scope.row.returnRateText === undefined ? '-' : `${formatFixed(scope.row.returnRateText, 2)}%` }}
                 </template>
               </el-table-column>
               <el-table-column label="标记价最大回报率" min-width="130">
@@ -511,7 +511,7 @@ import {
 import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
-  positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
+  positionSnapshotKey, mergeTrades, positionMetrics, positionMetricStrings, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
   terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
@@ -800,16 +800,18 @@ const candleCountdown = computed(() => {
 
 const positionRows = computed(() =>
   positions.value.map(item => {
-    const metrics = positionMetrics(item, (positionMarketMarks.value.get(item.symbol)?.receivedAt || 0) > now.value - 3000
+    const liveMark = (positionMarketMarks.value.get(item.symbol)?.receivedAt || 0) > now.value - 3000
       ? positionMarketMarks.value.get(item.symbol)?.price
-      : item.symbol === symbol.value && streamStatus.value === 'CONNECTED' ? price.value?.markPrice : undefined
-    );
+      : item.symbol === symbol.value && streamStatus.value === 'CONNECTED' ? price.value?.markPrice : undefined;
+    const metrics = positionMetrics(item, liveMark);
+    const exactMetrics = positionMetricStrings(item, liveMark);
     const peakKey = `${credentialId.value}|${item.symbol.toUpperCase()}|${item.side.toUpperCase()}|${item.entryPrice}`;
     const observedPeak = positionReturnRatePeaks.value.get(peakKey);
     const returnRatePeak = Math.max(metrics.returnRate ?? Number.NEGATIVE_INFINITY, observedPeak ?? Number.NEGATIVE_INFINITY);
     const ladder = positionLadderMetrics(item, credentialId.value, positionHistories.value);
     return {
       ...metrics,
+      ...exactMetrics,
       maximumReturnRate: positionMaximumReturnRate(item, credentialId.value, positionHistories.value, Number.isFinite(returnRatePeak) ? returnRatePeak : undefined),
       ladderMaximumReturnRate: ladder.maximumReturnRate,
       highestStep: ladder.highestStep,
