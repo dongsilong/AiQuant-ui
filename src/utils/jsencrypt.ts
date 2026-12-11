@@ -5,10 +5,13 @@ import { JSEncrypt } from 'jsencrypt';
 const publicKey = import.meta.env.VITE_APP_RSA_PUBLIC_KEY;
 
 // 响应解密使用当前页面内存中的临时私钥，不进入构建产物。
-const responseEncryptor = new JSEncrypt();
-responseEncryptor.getKey();
+const responseEncryptor = new JSEncrypt({ default_key_size: 2048 });
+const responseKeyPairReady = new Promise<void>((resolve) => responseEncryptor.getKey(resolve));
 
-export const getResponsePublicKey = () => responseEncryptor.getPublicKeyB64();
+export const getResponsePublicKey = async () => {
+  await responseKeyPairReady;
+  return responseEncryptor.getPublicKeyB64();
+};
 
 export const decryptResponse = (txt: string) => responseEncryptor.decrypt(txt);
 
