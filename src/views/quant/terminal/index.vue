@@ -747,7 +747,7 @@ const freshUnrealizedPnl = computed(() =>
     ? aggregateLivePositionPnl(positions.value, positionMarketMarks.value, now.value)
     : undefined
 );
-const lastValidUnrealizedPnl = ref<number>();
+const lastValidUnrealizedPnl = ref<string>();
 watch(freshUnrealizedPnl, value => {
   if (value !== undefined) lastValidUnrealizedPnl.value = value;
 });
