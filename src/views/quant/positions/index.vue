@@ -61,8 +61,8 @@ import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/pric
 import modal from '@/plugins/modal';
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
-const positionDirection = (item: { side?: string; quantity?: string | number }) =>
-  item.side === 'BOTH' ? (Number(item.quantity) < 0 ? 'SHORT' : 'LONG') : item.side;
+const positionDirection = (item: { side?: string; quantity?: string }) =>
+  item.side === 'BOTH' ? (item.quantity?.startsWith('-') ? 'SHORT' : 'LONG') : item.side;
 const loading = ref(false);
 const credentials = ref<CredentialVO[]>([]);
 const rows = ref<PositionSnapshot[]>([]);
@@ -93,7 +93,7 @@ const close = async (row: PositionSnapshot) => {
     symbol: row.symbol,
     side: row.side,
     positionSide: row.side,
-    quantity: Number(row.quantity),
+    quantity: row.quantity,
     idempotencyKey: crypto.randomUUID()
   });
   await load();
