@@ -254,7 +254,7 @@
                 <template #default="scope">{{ formatQuantPrice(scope.row.symbol, scope.row.entryPrice) }}</template>
               </el-table-column>
               <el-table-column label="标记价" min-width="100">
-                <template #default="scope">{{ formatQuantPrice(scope.row.symbol, scope.row.markPrice) }}</template>
+                <template #default="scope">{{ formatQuantPrice(scope.row.symbol, scope.row.markPriceText) }}</template>
               </el-table-column>
               <el-table-column label="未实现盈亏" min-width="100">
                 <template #default="scope"><strong>{{ formatFixed(scope.row.unrealizedPnlText, 3) }}</strong></template>
