@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -850,14 +850,14 @@ const stepProtectionDisplay = (row: PositionSnapshot) => {
       String(order.positionSide).toUpperCase() === positionSide &&
       order.clientAlgoId.startsWith('QSTEP_') &&
       !['CANCELED', 'EXPIRED', 'REJECTED', 'FINISHED', 'FILLED'].includes(String(order.status).toUpperCase()) &&
-      Number(order.triggerPrice) > 0
+      decimalSign(order.triggerPrice) === 1
     )
     .map(order => order.triggerPrice);
   return prices.map(value => formatQuantPrice(row.symbol, value)).join('、') || '未挂载';
 };
 
 const directionCode = (item: { side?: string; quantity?: string | number }) => {
-  const short = item.side === 'SHORT' || (item.side === 'BOTH' && Number(item.quantity) < 0);
+  const short = item.side === 'SHORT' || (item.side === 'BOTH' && decimalSign(item.quantity) === -1);
   return short ? 'SHORT' : 'LONG';
 };
 const directionLabel = (item: { side?: string; quantity?: string | number }) => selectDictLabel(quant_position_direction.value, directionCode(item)) || '方向未知';
