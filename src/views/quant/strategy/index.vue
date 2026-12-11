@@ -306,6 +306,7 @@
 
 <script lang="ts" setup>
 import { formatQuantLocalTime } from '@/utils/quant-time';
+import { displayDecimal } from '@/views/quant/components/ledger-display';
 import type {
   CredentialVO,
   StrategyForm,
@@ -412,12 +413,7 @@ const strategyStatusType = (status: unknown) => {
 };
 const formatDecimal = (value: unknown) => {
   if (value === null || value === undefined || value === '') return '-';
-  const text = String(value);
-  if (/e/i.test(text)) {
-    const number = Number(value);
-    if (Number.isFinite(number)) return number.toLocaleString('zh-CN', { useGrouping: false, maximumFractionDigits: 20 });
-  }
-  return text.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+  return displayDecimal(value);
 };
 const positionStatusLabel = (status: unknown) => {
   const value = String(status || '').toUpperCase();
