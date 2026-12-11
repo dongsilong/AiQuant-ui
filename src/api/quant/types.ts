@@ -356,6 +356,17 @@ export interface StrategyPositionStateVO {
   unsafeRecovery?: boolean;
   updatedAt?: string;
 }
+export interface QuantAccountStreamEvent {
+  type: string;
+  credentialId?: number | string;
+  eventTime?: string;
+  performance?: StrategyPositionPerformanceEvent;
+  account?: AccountSnapshot;
+  accountSnapshotAvailable?: boolean;
+  rawJson?: string;
+  snapshotAvailable?: boolean;
+}
+
 export interface StrategyPositionPerformanceEvent {
   credentialId?: number | string;
   instanceId?: number | string;
