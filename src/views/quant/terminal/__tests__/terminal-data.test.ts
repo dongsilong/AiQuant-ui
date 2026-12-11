@@ -88,7 +88,7 @@ describe('position maximum return calculation', () => {
   };
 
   it('uses the persisted peak from Binance-style return-rate samples instead of reconstructing it from trade-price extrema', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [history])).toBe(12.5);
+    expect(positionMaximumReturnRate(position, 'account-1', [history])).toBe('12.5');
   });
 
   it('uses the persisted return-rate peak for a short position', () => {
@@ -96,7 +96,7 @@ describe('position maximum return calculation', () => {
       positionMaximumReturnRate({ ...position, side: 'SHORT', quantity: '-100' }, 'account-1', [
         { ...history, direction: 'SHORT' }
       ])
-    ).toBe(12.5);
+    ).toBe('12.5');
   });
 
   it('never reports a maximum below the currently displayed return rate', () => {
@@ -104,13 +104,13 @@ describe('position maximum return calculation', () => {
   });
 
   it('uses current return rate as the maximum until a higher live sample arrives', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [], 10)).toBe(10);
+    expect(positionMaximumReturnRate(position, 'account-1', [], '10')).toBe('10');
   });
 
   it('does not derive the maximum from the strategy trade-price extrema', () => {
     expect(positionMaximumReturnRate(position, 'account-1', [
       { ...history, maximumReturnRate: undefined, highestPriceSinceEntry: '2.5' }
-    ], 7)).toBe(7);
+    ], '7')).toBe('7');
   });
 
   it('does not attach a previous position peak to a new entry at a different price', () => {
@@ -141,7 +141,7 @@ describe('kline slope ladder metrics', () => {
 
   it('uses the backend-computed contract-price peak ROI and returns both step states', () => {
     expect(positionLadderMetrics(position, 'account-1', [{ ...ladderHistory, ladderMaximumReturnRate: '100' }])).toEqual({
-      maximumReturnRate: 100,
+      maximumReturnRate: '100',
       highestStep: 2,
       confirmedProtectionStep: 1
     });
@@ -162,7 +162,7 @@ describe('kline slope ladder metrics', () => {
       ladderMaximumReturnRate: '123.456789'
     };
     expect(positionLadderMetrics(position, 'account-1', [event])).toEqual({
-      maximumReturnRate: 123.456789,
+      maximumReturnRate: '123.456789',
       highestStep: 2,
       confirmedProtectionStep: 1
     });
