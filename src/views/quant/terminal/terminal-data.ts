@@ -27,8 +27,8 @@ export function terminalMarketSubscriptions(
   };
   add(chart.symbol, chart.interval);
   positions.forEach(position => {
-    const quantity = Number(position.quantity);
-    if (!Number.isFinite(quantity) || Math.abs(quantity) <= 0) return;
+    const quantity = decimal(position.quantity);
+    if (!quantity || quantity.coefficient === 0n) return;
     const normalized = position.symbol.trim().toUpperCase();
     add(normalized, normalized === chart.symbol.trim().toUpperCase() ? chart.interval : '1m');
   });
@@ -77,6 +77,64 @@ export function slopeBlockReasonLabel(reason: unknown): string {
   return typeof reason === 'string' && labels[reason] ? labels[reason] : '数据暂不可用';
 }
 
+type Decimal = { coefficient: bigint; scale: number };
+
+function decimal(value: unknown): Decimal | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const match = String(value).trim().match(/^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/);
+  if (!match) return undefined;
+  const fraction = match[3] || '';
+  const exponent = Number(match[4] || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 100) return undefined;
+  let coefficient = BigInt(`${match[2]}${fraction}`) * (match[1] === '-' ? -1n : 1n);
+  let scale = fraction.length - exponent;
+  if (scale < 0) {
+    coefficient *= 10n ** BigInt(-scale);
+    scale = 0;
+  }
+  while (scale > 0 && coefficient % 10n === 0n) {
+    coefficient /= 10n;
+    scale--;
+  }
+  return { coefficient, scale };
+}
+
+function alignDecimal(left: Decimal, right: Decimal): [bigint, bigint, number] {
+  const scale = Math.max(left.scale, right.scale);
+  return [
+    left.coefficient * 10n ** BigInt(scale - left.scale),
+    right.coefficient * 10n ** BigInt(scale - right.scale),
+    scale
+  ];
+}
+
+function addDecimal(left: Decimal, right: Decimal): Decimal {
+  const [a, b, scale] = alignDecimal(left, right);
+  return { coefficient: a + b, scale };
+}
+
+function multiplyDecimal(left: Decimal, right: Decimal): Decimal {
+  return { coefficient: left.coefficient * right.coefficient, scale: left.scale + right.scale };
+}
+
+function divideDecimal(left: Decimal, right: Decimal, precision = 12): Decimal | undefined {
+  if (right.coefficient === 0n) return undefined;
+  const negative = (left.coefficient < 0n) !== (right.coefficient < 0n);
+  const top = (left.coefficient < 0n ? -left.coefficient : left.coefficient) * 10n ** BigInt(precision + right.scale);
+  const bottom = (right.coefficient < 0n ? -right.coefficient : right.coefficient) * 10n ** BigInt(left.scale);
+  let coefficient = top / bottom;
+  if ((top % bottom) * 2n >= bottom) coefficient++;
+  return { coefficient: negative ? -coefficient : coefficient, scale: precision };
+}
+
+function decimalNumber(value: Decimal): number {
+  const negative = value.coefficient < 0n;
+  const digits = (negative ? -value.coefficient : value.coefficient).toString().padStart(value.scale + 1, '0');
+  const whole = value.scale ? digits.slice(0, -value.scale) : digits;
+  const fraction = value.scale ? digits.slice(-value.scale) : '';
+  return Number(`${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`);
+}
+
 function numeric(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const number = Number(value);
@@ -116,42 +174,51 @@ export function exactCloseQuantity(value: string): string | undefined {
 }
 
 export function positionMetrics(item: PositionSnapshot, liveMark?: number | string) {
-  const freshMark = numeric(liveMark);
-  const mark = freshMark && freshMark > 0 ? freshMark : numeric(item.markPrice);
-  const validMark = mark && mark > 0 ? mark : undefined;
-  const quantity = numeric(item.quantity);
-  const entry = numeric(item.entryPrice);
-  const calculated =
-    validMark !== undefined && entry !== undefined && entry > 0 && quantity !== undefined
-      ? (quantity < 0 || item.side === 'SHORT' ? entry - validMark : validMark - entry) * Math.abs(quantity)
-      : undefined;
-  const pnl = freshMark && freshMark > 0 ? calculated : (numeric(item.unrealizedPnl) ?? calculated);
-  const notional = validMark !== undefined && quantity !== undefined ? Math.abs(quantity * validMark) : undefined;
-  const margin =
-    freshMark && freshMark > 0 && item.leverage && item.leverage > 0 && notional !== undefined
-      ? notional / item.leverage
-      : numeric(item.margin);
+  const freshMark = decimal(liveMark);
+  const mark = freshMark && freshMark.coefficient > 0n ? freshMark : decimal(item.markPrice);
+  const validMark = mark && mark.coefficient > 0n ? mark : undefined;
+  const quantity = decimal(item.quantity);
+  const entry = decimal(item.entryPrice);
+  let calculated: Decimal | undefined;
+  if (validMark && entry && entry.coefficient > 0n && quantity) {
+    const short = quantity.coefficient < 0n || item.side === 'SHORT';
+    const [entryValue, markValue, scale] = alignDecimal(entry, validMark);
+    const difference = short ? entryValue - markValue : markValue - entryValue;
+    const absoluteQuantity = { ...quantity, coefficient: quantity.coefficient < 0n ? -quantity.coefficient : quantity.coefficient };
+    calculated = multiplyDecimal({ coefficient: difference, scale }, absoluteQuantity);
+  }
+  const pnl = freshMark && freshMark.coefficient > 0n ? calculated : decimal(item.unrealizedPnl) ?? calculated;
+  const notional = validMark && quantity
+    ? multiplyDecimal({ ...quantity, coefficient: quantity.coefficient < 0n ? -quantity.coefficient : quantity.coefficient }, validMark)
+    : undefined;
+  const leverage = decimal(item.leverage);
+  const margin = freshMark && freshMark.coefficient > 0n && leverage && leverage.coefficient > 0n && notional
+    ? divideDecimal(notional, leverage)
+    : decimal(item.margin);
+  const returnRate = pnl && margin && margin.coefficient > 0n
+    ? divideDecimal(multiplyDecimal(pnl, { coefficient: 100n, scale: 0 }), margin, 8)
+    : undefined;
   return {
     ...item,
-    markPrice: validMark,
-    unrealizedPnl: pnl,
-    notional,
-    returnRate: margin !== undefined && margin > 0 && pnl !== undefined ? (pnl / margin) * 100 : undefined
+    markPrice: validMark ? decimalNumber(validMark) : undefined,
+    unrealizedPnl: pnl ? decimalNumber(pnl) : undefined,
+    notional: notional ? decimalNumber(notional) : undefined,
+    returnRate: returnRate ? decimalNumber(returnRate) : undefined
   };
 }
 
 /** Sum exchange-snapshot PnL as a display fallback when fresh mark samples are unavailable. */
 export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSnapshot>): number | undefined {
-  let total = 0;
+  let total: Decimal = { coefficient: 0n, scale: 0 };
   for (const position of positions) {
-    const quantity = numeric(position.quantity);
-    if (quantity === undefined) return undefined;
-    if (quantity === 0) continue;
-    const pnl = numeric(position.unrealizedPnl);
-    if (pnl === undefined) return undefined;
-    total += pnl;
+    const quantity = decimal(position.quantity);
+    if (!quantity) return undefined;
+    if (quantity.coefficient === 0n) continue;
+    const pnl = decimal(position.unrealizedPnl);
+    if (!pnl) return undefined;
+    total = addDecimal(total, pnl);
   }
-  return total;
+  return decimalNumber(total);
 }
 
 /** Sum unrealized PnL only when every open position has a fresh mark-price sample. */
@@ -161,19 +228,19 @@ export function aggregateLivePositionPnl(
   now: number,
   maxAgeMs = 3000
 ): number | undefined {
-  let total = 0;
+  let total: Decimal = { coefficient: 0n, scale: 0 };
   for (const position of positions) {
-    const quantity = numeric(position.quantity);
-    if (quantity === undefined) return undefined;
-    if (quantity === 0) continue;
+    const quantity = decimal(position.quantity);
+    if (!quantity) return undefined;
+    if (quantity.coefficient === 0n) continue;
     const mark = marks.get(position.symbol.toUpperCase());
-    const markPrice = numeric(mark?.price);
-    if (!mark || markPrice === undefined || markPrice <= 0 || mark.receivedAt > now || now - mark.receivedAt > maxAgeMs) return undefined;
-    const pnl = positionMetrics(position, markPrice).unrealizedPnl;
-    if (pnl === undefined) return undefined;
-    total += pnl;
+    const markPrice = decimal(mark?.price);
+    if (!mark || !markPrice || markPrice.coefficient <= 0n || mark.receivedAt > now || now - mark.receivedAt > maxAgeMs) return undefined;
+    const pnl = decimal(positionMetrics(position, mark.price).unrealizedPnl);
+    if (!pnl) return undefined;
+    total = addDecimal(total, pnl);
   }
-  return total;
+  return decimalNumber(total);
 }
 
 /** Return the highest Binance-style return-rate sample for this position cycle. */
@@ -369,7 +436,7 @@ export function mergePositionSnapshots(
   const rows = new Map(snapshot.map(row => [positionSnapshotKey(row.symbol, row.side), row]));
   for (const [key, change] of changes) {
     if (change.revision <= snapshotRevision) continue;
-    if (!change.row || Number(change.row.quantity) === 0) {
+    if (!change.row || decimal(change.row.quantity)?.coefficient === 0n) {
       rows.delete(key);
       continue;
     }
@@ -410,7 +477,7 @@ export function liveTradePage(rows: TradeRecord[], trade: TradeRecord, page: num
 }
 
 export function protectionPrices(position: PositionSnapshot, orders: ProtectionOrderSnapshot[]) {
-  const closingSide = position.side === 'SHORT' || Number(position.quantity) < 0 ? 'BUY' : 'SELL';
+  const closingSide = position.side === 'SHORT' || (decimal(position.quantity)?.coefficient ?? 0n) < 0n ? 'BUY' : 'SELL';
   const matching = orders.filter(
     order =>
       order.symbol === position.symbol &&
@@ -418,7 +485,7 @@ export function protectionPrices(position: PositionSnapshot, orders: ProtectionO
       order.side === closingSide &&
       ['NEW', 'WORKING', 'ACCEPTED'].includes(order.status) &&
       (position.side !== 'BOTH' || order.reduceOnly === true || order.closePosition === true) &&
-      Number(order.triggerPrice) > 0
+      (decimal(order.triggerPrice)?.coefficient ?? 0n) > 0n
   );
   const prices = (types: string[]) => [
     ...new Set(matching.filter(order => types.includes(order.type)).map(order => order.triggerPrice))
@@ -433,12 +500,13 @@ export function protectionPriceLines(
 ): Array<{ value: number; kind: 'takeProfit' | 'stopLoss' }> {
   const lines = new Map<string, { value: number; kind: 'takeProfit' | 'stopLoss' }>();
   for (const position of positions) {
-    if (position.symbol.toUpperCase() !== symbol.toUpperCase() || Number(position.quantity) === 0) continue;
+    if (position.symbol.toUpperCase() !== symbol.toUpperCase() || decimal(position.quantity)?.coefficient === 0n) continue;
     const prices = protectionPrices(position, orders);
     for (const [kind, values] of Object.entries(prices) as Array<['takeProfit' | 'stopLoss', string[]]>) {
       for (const rawValue of values) {
-        const value = Number(rawValue);
-        if (Number.isFinite(value) && value > 0) lines.set(`${kind}:${value}`, { value, kind });
+        const exactValue = decimal(rawValue);
+        const value = exactValue ? decimalNumber(exactValue) : Number.NaN;
+        if (Number.isFinite(value) && value > 0) lines.set(`${kind}:${rawValue}`, { value, kind });
       }
     }
   }
