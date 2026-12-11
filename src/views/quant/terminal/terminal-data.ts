@@ -443,12 +443,12 @@ export function mergeAccountPosition(previous: PositionSnapshot | undefined, raw
         margin: ''
       };
   // ACCOUNT_UPDATE does not contain mark price, leverage or position initial margin. iw is isolated wallet.
-  if (numeric(raw.pa) !== undefined) {
+  if (decimal(raw.pa) !== undefined) {
     row.quantity = String(raw.pa);
     if (previous && row.quantity !== previous.quantity) row.margin = '';
   }
-  if (numeric(raw.ep) !== undefined) row.entryPrice = String(raw.ep);
-  if (numeric(raw.up) !== undefined) row.unrealizedPnl = String(raw.up);
+  if (decimal(raw.ep) !== undefined) row.entryPrice = String(raw.ep);
+  if (decimal(raw.up) !== undefined) row.unrealizedPnl = String(raw.up);
   return row;
 }
 
@@ -481,8 +481,8 @@ export function accountTrade(
   credentialId: string | number,
   formatTime: (time: number) => string
 ): TradeRecord | undefined {
-  const quantity = numeric(raw.l),
-    price = numeric(raw.L),
+  const quantity = decimal(raw.l),
+    price = decimal(raw.L),
     tradeId = exactIntegerId(raw.t),
     orderId = exactIntegerId(raw.i),
     time = numeric(raw.T);
@@ -490,10 +490,10 @@ export function accountTrade(
     raw.x !== 'TRADE' ||
     !raw.s ||
     !raw.S ||
-    quantity === undefined ||
-    quantity <= 0 ||
-    price === undefined ||
-    price <= 0 ||
+    !quantity ||
+    quantity.coefficient <= 0n ||
+    !price ||
+    price.coefficient <= 0n ||
     tradeId === undefined ||
     orderId === undefined ||
     time === undefined
