@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMetricStrings, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalCompare, decimalMaxStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -568,7 +568,7 @@ const trades = ref<TradeRecord[]>([]);
 const instances = ref<StrategyInstanceVO[]>([]);
 const positionHistories = ref<StrategyPositionStateVO[]>([]);
 const positionMarketMarks = ref(new Map<string, { price: string; receivedAt: number }>());
-const positionReturnRatePeaks = ref(new Map<string, number>());
+const positionReturnRatePeaks = ref(new Map<string, string>());
 const klines = ref<KlineSnapshot[]>([]);
 const price = ref<PriceSnapshot>();
 const symbolInfo = ref<SymbolVO>();
@@ -804,15 +804,18 @@ const positionRows = computed(() =>
       ? positionMarketMarks.value.get(item.symbol)?.price
       : item.symbol === symbol.value && streamStatus.value === 'CONNECTED' ? price.value?.markPrice : undefined;
     const metrics = positionMetrics(item, liveMark);
-    const exactMetrics = positionMetricStrings(item, liveMark);
     const peakKey = `${credentialId.value}|${item.symbol.toUpperCase()}|${item.side.toUpperCase()}|${item.entryPrice}`;
     const observedPeak = positionReturnRatePeaks.value.get(peakKey);
-    const returnRatePeak = Math.max(metrics.returnRate ?? Number.NEGATIVE_INFINITY, observedPeak ?? Number.NEGATIVE_INFINITY);
+    const historicalPeak = positionMaximumReturnRate(item, credentialId.value, positionHistories.value);
+    const returnRatePeak = decimalMaxStrings(metrics.returnRate, observedPeak);
     const ladder = positionLadderMetrics(item, credentialId.value, positionHistories.value);
     return {
       ...metrics,
-      ...exactMetrics,
-      maximumReturnRate: positionMaximumReturnRate(item, credentialId.value, positionHistories.value, Number.isFinite(returnRatePeak) ? returnRatePeak : undefined),
+      markPriceText: metrics.markPrice,
+      unrealizedPnlText: metrics.unrealizedPnl,
+      notionalText: metrics.notional,
+      returnRateText: metrics.returnRate,
+      maximumReturnRate: decimalMaxStrings(historicalPeak, returnRatePeak),
       ladderMaximumReturnRate: ladder.maximumReturnRate,
       highestStep: ladder.highestStep,
       confirmedProtectionStep: ladder.confirmedProtectionStep
@@ -1479,7 +1482,7 @@ function applyEvent(e: any) {
       for (const position of matchingPositions) {
         const rate = positionMetrics(position, e.price).returnRate;
         const key = `${credentialId.value}|${position.symbol.toUpperCase()}|${position.side.toUpperCase()}|${position.entryPrice}`;
-        if (rate !== undefined && rate > (returnRatePeaks.get(key) ?? Number.NEGATIVE_INFINITY)) {
+        if (rate !== undefined && (decimalCompare(rate, returnRatePeaks.get(key)) ?? 1) > 0) {
           returnRatePeaks.set(key, rate);
           changed = true;
         }
