@@ -184,6 +184,11 @@ export function decimalSign(value: unknown): -1 | 0 | 1 | undefined {
   return parsed ? parsed.coefficient < 0n ? -1 : parsed.coefficient > 0n ? 1 : 0 : undefined;
 }
 
+export function decimalStringValue(value: unknown): string | undefined {
+  const parsed = decimal(value);
+  return parsed ? decimalString(parsed) : undefined;
+}
+
 export function decimalCompare(left: unknown, right: unknown): -1 | 0 | 1 | undefined {
   const a = decimal(left);
   const b = decimal(right);
