@@ -257,6 +257,22 @@ describe('terminal account data', () => {
     expect(aggregateSnapshotPositionPnl([position, second])).toBe(4);
     expect(aggregateSnapshotPositionPnl([])).toBe(0);
   });
+  it('adds fractional PnL values without binary floating-point accumulation', () => {
+    const first = { ...position, quantity: '1', unrealizedPnl: '0.1' };
+    const second = { ...position, symbol: 'ETHUSDT', quantity: '1', unrealizedPnl: '0.2' };
+    expect(aggregateSnapshotPositionPnl([first, second])).toBe(0.3);
+  });
+  it('calculates notional and PnL from high-precision decimal quantity and price strings', () => {
+    const result = positionMetrics({
+      ...position,
+      quantity: '0.000000000000000003',
+      entryPrice: '100000000000000000000',
+      markPrice: '100000000000000000001',
+      unrealizedPnl: '0'
+    });
+    expect(result.unrealizedPnl).toBe(3e-18);
+    expect(result.notional).toBe(300);
+  });
   it('does not calculate snapshot PnL when any open position lacks a valid exchange PnL', () => {
     expect(aggregateSnapshotPositionPnl([{ ...position, unrealizedPnl: '' }])).toBeUndefined();
     expect(aggregateSnapshotPositionPnl([{ ...position, quantity: '' }])).toBeUndefined();
