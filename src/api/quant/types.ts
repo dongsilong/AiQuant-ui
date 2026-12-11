@@ -356,6 +356,27 @@ export interface StrategyPositionStateVO {
   unsafeRecovery?: boolean;
   updatedAt?: string;
 }
+export interface StrategyPositionPerformanceEvent {
+  credentialId?: number | string;
+  instanceId?: number | string;
+  positionId?: number | string;
+  positionCycleKey?: string;
+  symbol?: string;
+  pluginCode?: string;
+  direction?: string;
+  entryPrice?: string;
+  initialPositionQty?: string;
+  initialMargin?: string;
+  highestPriceSinceEntry?: string;
+  lowestPriceSinceEntry?: string;
+  maximumReturnRate?: string;
+  highestStep?: number;
+  confirmedProtectionStep?: number;
+  frozenLeverage?: number;
+  ladderMaximumReturnRate?: string;
+  updatedAt?: string;
+}
+
 export interface DashboardOverview {
   credentialCount: number;
   positionCount: number;
