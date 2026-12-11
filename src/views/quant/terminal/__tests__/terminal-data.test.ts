@@ -4,6 +4,9 @@ import {
   accountStreamRetryDelay,
   exactCloseQuantity,
   decimalSign,
+  decimalAddStrings,
+  decimalPercentChange,
+  decimalToFixed,
   exactIntegerId,
   liveTradePage,
   mergeAccountPosition,
@@ -479,5 +482,26 @@ describe('terminal protection and pagination', () => {
     const older = { ...trade, exchangeTradeId: '1', tradeTime: '2026-10-08 12:00:00' };
     expect(liveTradePage([older], trade, 1, 1)).toEqual([trade]);
     expect(liveTradePage([older], trade, 2, 1)).toEqual([older]);
+  });
+});
+
+
+describe('exact account equity and daily return calculations', () => {
+  it('adds wallet balance and unrealized PnL without losing decimal digits', () => {
+    expect(decimalAddStrings('9007199254740993.01', '0.09')).toBe('9007199254740993.1');
+    expect(decimalAddStrings('100.10', '-0.20')).toBe('99.9');
+  });
+
+  it('calculates daily percentage return with decimal division', () => {
+    expect(decimalPercentChange('110.00', '100')).toBe('10');
+    expect(decimalPercentChange('99.9', '100')).toBe('-0.1');
+    expect(decimalPercentChange('100', '0')).toBeUndefined();
+    expect(decimalPercentChange('invalid', '100')).toBeUndefined();
+  });
+
+  it('formats fixed decimal places with decimal rounding', () => {
+    expect(decimalToFixed('9007199254740993.125', 2)).toBe('9007199254740993.13');
+    expect(decimalToFixed('-1.235', 2)).toBe('-1.24');
+    expect(decimalToFixed('1.2', 3)).toBe('1.200');
   });
 });
