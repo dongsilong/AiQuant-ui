@@ -305,6 +305,7 @@
 <script lang="ts" setup>
 import { formatQuantLocalTime } from '@/utils/quant-time';
 import { displayDecimal } from '../components/ledger-display';
+import { parseStrategyParams } from './strategy-params';
 import type {
   CredentialVO,
   StrategyForm,
@@ -578,7 +579,7 @@ const openParams = (row: unknown) => {
     if (item.defaultValue !== undefined) parameterValues[item.key] = item.defaultValue;
   }
   try {
-    Object.assign(parameterValues, JSON.parse(typedRow.paramsJson || form.paramsJson || '{}'));
+    Object.assign(parameterValues, parseStrategyParams(typedRow.paramsJson || form.paramsJson || '{}'));
   } catch {
     modal.msgError('参数 JSON 无效');
   }
