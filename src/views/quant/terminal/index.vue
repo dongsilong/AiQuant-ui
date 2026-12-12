@@ -430,9 +430,9 @@
           <el-table-column label="角度" min-width="90" align="center">
             <template #default="scope">
               <span>{{ isSlopeFresh(scope.row as SlopeRow) && scope.row.degrees !== undefined
-                ? `${scope.row.degrees.toFixed(2)}°`
+                ? `${formatFixed(scope.row.degrees, 2)}°`
                 : isSlopeDisplayFallbackFresh(scope.row as SlopeRow) && scope.row.displayDegrees !== undefined
-                  ? `${scope.row.displayDegrees.toFixed(2)}°` : '-' }}</span>
+                  ? `${formatFixed(scope.row.displayDegrees, 2)}°` : '-' }}</span>
               <!--<small v-if="isDisplaySlopeFresh(scope.row as SlopeRow)" class="slope-data-source">{{ scope.row.displaySource === 'MARK' ? 'MARK展示' : '成交/K线' }}</small>
               <small v-if="isSlopeFresh(scope.row as SlopeRow) && scope.row.degrees !== undefined" class="slope-decision-value">决策 {{ scope.row.degrees.toFixed(2) }}°</small>-->
               <span
@@ -597,9 +597,9 @@ type SlopeRow = {
   instanceId?: string;
   currentPrice?: string;
   referencePrice?: string;
-  slopePercent?: number;
-  degrees?: number;
-  entryAngleDegrees?: number;
+  slopePercent?: string;
+  degrees?: string;
+  entryAngleDegrees?: string;
   slopeReady?: boolean;
   slopeFreshForMillis?: number;
   slopeReceivedAtLocal?: number;
@@ -612,7 +612,7 @@ type SlopeRow = {
   maFreshForMillis?: number;
   maReceivedAtLocal?: number;
   displayCurrentPrice?: string;
-  displayDegrees?: number;
+  displayDegrees?: string;
   displayFreshForMillis?: number;
   displayReceivedAtLocal?: number;
   displaySource?: 'MARK' | 'TRADE_KLINE';
@@ -1916,7 +1916,7 @@ function isDisplaySlopeFresh(row: SlopeRow): boolean {
 
 function isSlopeDisplayFallbackFresh(row: SlopeRow): boolean {
   return !isSlopeFresh(row) && isDisplaySlopeFresh(row)
-    && Number.isFinite(row.displayCurrentPrice) && Number.isFinite(row.displayDegrees);
+    && decimalSign(row.displayCurrentPrice) === 1 && decimalCompare(row.displayDegrees, '0') !== undefined;
 }
 
 function isSlopeMaFresh(row: SlopeRow): boolean {
@@ -2011,10 +2011,10 @@ function connectSlopeStream() {
         row.slopeReceivedAtLocal = receivedAt;
         row.currentPrice = row.slopeReady ? currentPrice : undefined;
         row.referencePrice = row.slopeReady ? referencePrice : undefined;
-        row.slopePercent = row.slopeReady && event.slopePercent != null ? Number(event.slopePercent) : undefined;
-        row.degrees = row.slopeReady && event.degrees != null ? Number(event.degrees) : undefined;
-        if (event.entryThreshold != null && Number.isFinite(Number(event.entryThreshold))) {
-          row.entryAngleDegrees = Number(event.entryThreshold);
+        row.slopePercent = row.slopeReady && typeof event.slopePercent === 'string' ? decimalStringValue(event.slopePercent) : undefined;
+        row.degrees = row.slopeReady && typeof event.degrees === 'string' ? decimalStringValue(event.degrees) : undefined;
+        if (typeof event.entryThreshold === 'string') {
+          row.entryAngleDegrees = decimalStringValue(event.entryThreshold);
         }
 
         const ma5 = marketEventPrice(event.ma5);
@@ -2033,8 +2033,8 @@ function connectSlopeStream() {
         row.displayReceivedAtLocal = receivedAt;
         row.displayCurrentPrice = row.displayFreshForMillis > 0
           ? marketEventPrice(event.displayCurrentPrice) : undefined;
-        row.displayDegrees = row.displayFreshForMillis > 0 && event.displayDegrees != null
-          ? Number(event.displayDegrees) : undefined;
+        row.displayDegrees = row.displayFreshForMillis > 0 && typeof event.displayDegrees === 'string'
+          ? decimalStringValue(event.displayDegrees) : undefined;
         row.displaySource = event.displaySource === 'MARK' ? 'MARK' : 'TRADE_KLINE';
       } catch {
         // 忽略不完整的遥测消息，不保留或推断 MA 状态。
@@ -2057,13 +2057,13 @@ function connectSlopeStream() {
   slopeStreams.push(connection);
 }
 
-function slopeEntryAngle(binding: StrategySymbolBinding): number | undefined {
+function slopeEntryAngle(binding: StrategySymbolBinding): string | undefined {
   try {
     const strategy = strategies.value.find(item => String(item.id) === String(slopeStrategyId.value));
     const params = { ...JSON.parse(strategy?.paramsJson || '{}'), ...JSON.parse(binding.paramsJson || '{}') };
     const raw = params.entryAngleDegrees;
-    const threshold = raw === undefined ? 60 : Number(raw);
-    return raw !== null && raw !== '' && Number.isFinite(threshold) && threshold > 0 && threshold < 90 ? threshold : undefined;
+    const threshold = raw === undefined ? '60' : typeof raw === 'string' ? decimalStringValue(raw) : undefined;
+    return threshold !== undefined && decimalCompare(threshold, '0') === 1 && decimalCompare(threshold, '90') === -1 ? threshold : undefined;
   } catch {
     return undefined;
   }
@@ -2078,10 +2078,14 @@ function slopeMaDirection(row: SlopeRow): 'UP' | 'DOWN' | undefined {
 }
 
 function slopeRowClassName({ row }: { row: Partial<SlopeRow> }): string {
-  if (row.status !== 'CONNECTED' || !isSlopeFresh(row as SlopeRow) || !Number.isFinite(row.degrees) || row.entryAngleDegrees === undefined) return '';
-  const degrees = Math.abs(row.degrees!);
-  if (degrees > row.entryAngleDegrees) return 'slope-row-danger';
-  return degrees >= Math.max(0, row.entryAngleDegrees - 10) ? 'slope-row-warning' : '';
+  if (row.status !== 'CONNECTED' || !isSlopeFresh(row as SlopeRow) || row.degrees === undefined || row.entryAngleDegrees === undefined) return '';
+  const degrees = row.degrees.startsWith('-') ? row.degrees.slice(1) : row.degrees;
+  const thresholdComparison = decimalCompare(degrees, row.entryAngleDegrees);
+  if (thresholdComparison === undefined) return '';
+  if (thresholdComparison > 0) return 'slope-row-danger';
+  const warningThreshold = decimalAddStrings(row.entryAngleDegrees, '-10');
+  return warningThreshold !== undefined && decimalCompare(degrees, warningThreshold) >= 0
+    ? 'slope-row-warning' : '';
 }
 
 async function openSlopePanel() {
