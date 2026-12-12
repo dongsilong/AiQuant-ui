@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalStringValue, decimalCompare, decimalMaxStrings, decimalMinStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, marketEventPrice, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalStringValue, decimalCompare, decimalMaxStrings, decimalMinStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, marketEventPrice, marketKlineSnapshot, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -1373,7 +1373,10 @@ async function switchChartContext(nextSymbol: string, nextInterval: string) {
     interval.value = nextInterval;
     chartDataSymbol = nextSymbol;
     chartDataInterval = nextInterval;
-    klines.value = k.value.data || [];
+    const klineRows = k.value.data || [];
+    const validatedKlines = klineRows.map(marketKlineSnapshot);
+    if (validatedKlines.some(item => !item)) throw new Error('K线数据精度契约异常');
+    klines.value = validatedKlines as KlineSnapshot[];
     if (symbolChanged) {
       symbolInfo.value = symbolResult.status === 'fulfilled' ? symbolResult.value?.data?.rows?.[0] : undefined;
       cacheQuantSymbolTickSize(symbolInfo.value?.symbol, symbolInfo.value?.priceTickSize);
@@ -1479,10 +1482,12 @@ function applyEvent(e: any) {
   else if (e.type === 'MARK' && eventPrice) {
     price.value = { ...(price.value as PriceSnapshot), markPrice: eventPrice, observedAt: e.eventTime };
   } else if (e.type === 'KLINE' && e.kline) {
-    const i = klines.value.findIndex(x => x.openTime === e.kline.openTime);
-    if (i < 0) klines.value = [...klines.value, e.kline].slice(-1000);
-    else klines.value[i] = e.kline;
-    const updatedBar = toChart([e.kline])[0];
+    const kline = marketKlineSnapshot(e.kline);
+    if (!kline) return;
+    const i = klines.value.findIndex(x => x.openTime === kline.openTime);
+    if (i < 0) klines.value = [...klines.value, kline].slice(-1000);
+    else klines.value[i] = kline;
+    const updatedBar = toChart([kline])[0];
     if (updatedBar) updateChartBar?.(updatedBar);
   }
 }
