@@ -1176,10 +1176,18 @@ function applyPositionPerformanceEvent(event: StrategyPositionPerformanceEvent) 
   const row: StrategyPositionStateVO = {
     ...(old || ({} as StrategyPositionStateVO)),
     ...event,
-    [field]: peak ?? event[field]
+    entryPrice: event.entryPrice ?? old?.entryPrice,
+    positionQty: event.initialPositionQty ?? old?.positionQty,
+    initialPositionQty: event.initialPositionQty ?? old?.initialPositionQty,
+    initialMargin: event.initialMargin ?? old?.initialMargin,
+    highestPriceSinceEntry: decimalMaxStrings(old?.highestPriceSinceEntry, event.highestPriceSinceEntry)
+      ?? old?.highestPriceSinceEntry ?? event.highestPriceSinceEntry ?? undefined,
+    lowestPriceSinceEntry: decimalMinStrings(old?.lowestPriceSinceEntry, event.lowestPriceSinceEntry)
+      ?? old?.lowestPriceSinceEntry ?? event.lowestPriceSinceEntry ?? undefined,
+    [field]: peak ?? old?.[field] ?? event[field] ?? undefined
   };
   const maximumReturnRate = decimalMaxStrings(old?.maximumReturnRate, event.maximumReturnRate);
-  if (maximumReturnRate !== undefined) row.maximumReturnRate = maximumReturnRate;
+  row.maximumReturnRate = maximumReturnRate ?? old?.maximumReturnRate ?? event.maximumReturnRate ?? undefined;
   for (const field of ['highestStep', 'confirmedProtectionStep'] as const) {
     const oldStep = Number(old?.[field]);
     const incomingStep = Number(event[field]);
