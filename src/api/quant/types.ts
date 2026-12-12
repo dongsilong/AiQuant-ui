@@ -182,7 +182,9 @@ export interface TradeRecord {
   quantity: string;
   price: string;
   commission: string;
+  commissionAsset?: string | null;
   realizedPnl: string;
+  positionSide?: string | null;
   tradeTime: string;
   exchangeTradeId: string;
   exchangeOrderId: string;
