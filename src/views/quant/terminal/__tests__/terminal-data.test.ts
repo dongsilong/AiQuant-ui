@@ -228,7 +228,7 @@ describe('market KLINE decimal contract', () => {
   });
 
   it('rejects numeric OHLCV values and malformed timestamps', () => {
-    expect(marketKlineSnapshot({ ...kline, open: 9007199254740993 })).toBeUndefined();
+    expect(marketKlineSnapshot({ ...kline, open: Number.MAX_SAFE_INTEGER + 1 })).toBeUndefined();
     expect(marketKlineSnapshot({ ...kline, volume: 0.000001 })).toBeUndefined();
     expect(marketKlineSnapshot({ ...kline, openTime: 'invalid' })).toBeUndefined();
   });
