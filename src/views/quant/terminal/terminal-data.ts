@@ -644,7 +644,9 @@ export function protectionPrices(position: PositionSnapshot, orders: ProtectionO
       (decimal(order.triggerPrice)?.coefficient ?? 0n) > 0n
   );
   const prices = (types: string[]) => [
-    ...new Set(matching.filter(order => types.includes(order.type)).map(order => order.triggerPrice))
+    ...new Set(
+      matching.filter(order => types.includes(order.type)).map(order => order.triggerPrice).filter((price): price is string => price !== null)
+    )
   ];
   return { takeProfit: prices(['TAKE_PROFIT', 'TAKE_PROFIT_MARKET']), stopLoss: prices(['STOP', 'STOP_MARKET']) };
 }
