@@ -1188,17 +1188,20 @@ function applyPositionPerformanceEvent(event: StrategyPositionPerformanceEvent) 
   const maximumReturnRate = decimalMaxStrings(old?.maximumReturnRate, event.maximumReturnRate);
   row.maximumReturnRate = maximumReturnRate ?? old?.maximumReturnRate ?? event.maximumReturnRate ?? undefined;
   for (const field of ['highestStep', 'confirmedProtectionStep'] as const) {
-    const oldStep = Number(old?.[field]);
-    const incomingStep = Number(event[field]);
-    if (Number.isFinite(oldStep) || Number.isFinite(incomingStep)) {
-      row[field] = Number.isFinite(oldStep) && Number.isFinite(incomingStep)
+    const oldStep = old?.[field];
+    const incomingStep = event[field];
+    const hasOldStep = typeof oldStep === 'number' && Number.isFinite(oldStep);
+    const hasIncomingStep = typeof incomingStep === 'number' && Number.isFinite(incomingStep);
+    if (hasOldStep || hasIncomingStep) {
+      row[field] = hasOldStep && hasIncomingStep
         ? Math.max(oldStep, incomingStep)
-        : Number.isFinite(incomingStep) ? incomingStep : oldStep;
+        : hasIncomingStep ? incomingStep : oldStep;
     }
   }
   const ladderMaximumReturnRate = decimalMaxStrings(old?.ladderMaximumReturnRate, event.ladderMaximumReturnRate);
   row.ladderMaximumReturnRate = ladderMaximumReturnRate ?? old?.ladderMaximumReturnRate ?? event.ladderMaximumReturnRate ?? undefined;
   row.frozenLeverage = event.frozenLeverage ?? old?.frozenLeverage;
+  row.updatedAt = event.updatedAt ?? old?.updatedAt;
   if (index >= 0) positionHistories.value.splice(index, 1, row);
   else positionHistories.value = [...positionHistories.value, row];
 }
