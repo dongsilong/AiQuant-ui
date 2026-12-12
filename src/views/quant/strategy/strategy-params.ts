@@ -5,7 +5,7 @@
 export const parseStrategyParams = (json: string): Record<string, unknown> => {
   const normalized = json.replace(
     /("(?:\\.|[^"\\])*")|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-    (token, quoted: string | undefined, numeric: string | undefined) => quoted ?? JSON.stringify(numeric)
+    (token, quoted: string | undefined, numeric: string | undefined) => quoted ?? JSON.stringify(numeric ?? token)
   );
   const value: unknown = JSON.parse(normalized);
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
