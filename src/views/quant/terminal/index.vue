@@ -1999,32 +1999,38 @@ function connectSlopeStream() {
         row.status = 'CONNECTED';
 
         const receivedAt = Date.now();
-        row.slopeReady = event.slopeReady === true && Number(event.slopeFreshForMillis) > 0;
+        const currentPrice = marketEventPrice(event.currentPrice);
+        const referencePrice = marketEventPrice(event.referenceOpenPrice);
+        row.slopeReady = event.slopeReady === true && Number(event.slopeFreshForMillis) > 0
+          && currentPrice !== undefined && referencePrice !== undefined;
         row.slopeBlockReason = row.slopeReady ? undefined
           : typeof event.slopeBlockReason === 'string' ? event.slopeBlockReason : 'SLOPE_NOT_READY';
         row.slopeFreshForMillis = Math.max(0, Number(event.slopeFreshForMillis) || 0);
         row.slopeReceivedAtLocal = receivedAt;
-        row.currentPrice = row.slopeReady && event.currentPrice != null ? String(event.currentPrice) : undefined;
-        row.referencePrice = row.slopeReady && event.referenceOpenPrice != null ? String(event.referenceOpenPrice) : undefined;
+        row.currentPrice = row.slopeReady ? currentPrice : undefined;
+        row.referencePrice = row.slopeReady ? referencePrice : undefined;
         row.slopePercent = row.slopeReady && event.slopePercent != null ? Number(event.slopePercent) : undefined;
         row.degrees = row.slopeReady && event.degrees != null ? Number(event.degrees) : undefined;
         if (event.entryThreshold != null && Number.isFinite(Number(event.entryThreshold))) {
           row.entryAngleDegrees = Number(event.entryThreshold);
         }
 
-        row.maReady = event.maReady === true && Number(event.maFreshForMillis) > 0;
+        const ma5 = marketEventPrice(event.ma5);
+        const ma7 = marketEventPrice(event.ma7);
+        row.maReady = event.maReady === true && Number(event.maFreshForMillis) > 0
+          && ma5 !== undefined && ma7 !== undefined;
         row.maFreshForMillis = Math.max(0, Number(event.maFreshForMillis) || 0);
         row.maReceivedAtLocal = receivedAt;
-        row.ma5 = row.maReady && event.ma5 != null ? String(event.ma5) : undefined;
-        row.ma7 = row.maReady && event.ma7 != null ? String(event.ma7) : undefined;
+        row.ma5 = row.maReady ? ma5 : undefined;
+        row.ma7 = row.maReady ? ma7 : undefined;
         row.maTrend = row.maReady ? event.maTrend as SlopeRow['maTrend'] : undefined;
         row.maBlockReason = row.maReady ? undefined : String(event.maBlockReason || 'MA_NOT_READY');
         row.maLastClosedKlineOpenTime = event.maLastClosedKlineOpenTime || undefined;
 
         row.displayFreshForMillis = Math.max(0, Number(event.displayFreshForMillis) || 0);
         row.displayReceivedAtLocal = receivedAt;
-        row.displayCurrentPrice = row.displayFreshForMillis > 0 && event.displayCurrentPrice != null
-          ? String(event.displayCurrentPrice) : undefined;
+        row.displayCurrentPrice = row.displayFreshForMillis > 0
+          ? marketEventPrice(event.displayCurrentPrice) : undefined;
         row.displayDegrees = row.displayFreshForMillis > 0 && event.displayDegrees != null
           ? Number(event.displayDegrees) : undefined;
         row.displaySource = event.displaySource === 'MARK' ? 'MARK' : 'TRADE_KLINE';
