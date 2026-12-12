@@ -288,7 +288,7 @@ describe('exact close order quantity', () => {
 describe('Binance 64-bit ID precision', () => {
   it('preserves unsafe order, trade and algo numeric JSON tokens before parsing', () => {
     const raw = parseBinanceAccountEvent(
-      '{"e":"ORDER_TRADE_UPDATE","o":{"s":"BTCUSDT","i":Number.MAX_SAFE_INTEGER + 1,"t":9007199254740995,"aid":9007199254740997,"X":"NEW"}}'
+      '{"e":"ORDER_TRADE_UPDATE","o":{"s":"BTCUSDT","i":9007199254740993,"t":9007199254740995,"aid":9007199254740997,"X":"NEW"}}'
     );
     const order = raw.o as Record<string, unknown>;
     expect(order.i).toBe('9007199254740993');
@@ -303,7 +303,7 @@ describe('Binance 64-bit ID precision', () => {
   });
   it('preserves distinct unsafe algo IDs when applying protection updates', () => {
     const first = parseBinanceAccountEvent(
-      '{"e":"ALGO_UPDATE","o":{"s":"BTCUSDT","aid":Number.MAX_SAFE_INTEGER + 1,"X":"NEW","S":"SELL","ps":"LONG","o":"STOP_MARKET","q":"1","tp":"60000"}}'
+      '{"e":"ALGO_UPDATE","o":{"s":"BTCUSDT","aid":9007199254740993,"X":"NEW","S":"SELL","ps":"LONG","o":"STOP_MARKET","q":"1","tp":"60000"}}'
     );
     const second = parseBinanceAccountEvent(
       '{"e":"ALGO_UPDATE","o":{"s":"BTCUSDT","aid":9007199254740995,"X":"NEW","S":"SELL","ps":"LONG","o":"STOP_MARKET","q":"1","tp":"59000"}}'
@@ -321,7 +321,7 @@ describe('Binance 64-bit ID precision', () => {
   });
   it('deduplicates distinct high-ID fills without collision', () => {
     const raw = parseBinanceAccountEvent(
-      '{"e":"ORDER_TRADE_UPDATE","o":{"s":"BTCUSDT","S":"BUY","x":"TRADE","i":Number.MAX_SAFE_INTEGER + 1,"t":9007199254740995,"l":"1","L":"2","T":1000}}'
+      '{"e":"ORDER_TRADE_UPDATE","o":{"s":"BTCUSDT","S":"BUY","x":"TRADE","i":9007199254740993,"t":9007199254740995,"l":"1","L":"2","T":1000}}'
     );
     const first = accountTrade(raw.o as Record<string, unknown>, 'credential', () => '2026-10-14 00:00:00')!;
     expect(first.exchangeTradeId).toBe('9007199254740995');
