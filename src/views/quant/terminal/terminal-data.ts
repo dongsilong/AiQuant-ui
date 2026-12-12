@@ -1,4 +1,5 @@
 import type {
+  KlineSnapshot,
   OrderSnapshot,
   PositionSnapshot,
   ProtectionOrderSnapshot,
@@ -187,6 +188,31 @@ export function decimalSign(value: unknown): -1 | 0 | 1 | undefined {
 /** Accept only exact positive decimal strings from market-stream JSON. */
 export function marketEventPrice(value: unknown): string | undefined {
   return typeof value === 'string' && decimalSign(value) === 1 ? value : undefined;
+}
+
+/** Accept exact decimal strings from REST and SSE KLINE payloads. */
+export function marketKlineSnapshot(value: unknown): KlineSnapshot | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const kline = value as Record<string, unknown>;
+  if (
+    typeof kline.openTime !== 'string' ||
+    !Number.isFinite(Date.parse(kline.openTime)) ||
+    typeof kline.closeTime !== 'string' ||
+    !Number.isFinite(Date.parse(kline.closeTime)) ||
+    typeof kline.open !== 'string' ||
+    decimalSign(kline.open) !== 1 ||
+    typeof kline.high !== 'string' ||
+    decimalSign(kline.high) !== 1 ||
+    typeof kline.low !== 'string' ||
+    decimalSign(kline.low) !== 1 ||
+    typeof kline.close !== 'string' ||
+    decimalSign(kline.close) !== 1 ||
+    typeof kline.volume !== 'string' ||
+    decimalSign(kline.volume) === undefined ||
+    decimalSign(kline.volume) === -1 ||
+    typeof kline.closed !== 'boolean'
+  ) return undefined;
+  return value as KlineSnapshot;
 }
 
 export function decimalStringValue(value: unknown): string | undefined {
