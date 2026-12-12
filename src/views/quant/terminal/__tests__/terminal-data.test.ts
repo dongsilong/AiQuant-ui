@@ -214,7 +214,7 @@ describe('exact decimal comparisons', () => {
   it('accepts only positive decimal strings for market event prices', () => {
     expect(marketEventPrice('9007199254740993.123456789')).toBe('9007199254740993.123456789');
     expect(marketEventPrice('1e-8')).toBe('1e-8');
-    expect(marketEventPrice(9007199254740993)).toBeUndefined();
+    expect(marketEventPrice(Number.MAX_SAFE_INTEGER + 1)).toBeUndefined();
     expect(marketEventPrice('0')).toBeUndefined();
     expect(marketEventPrice('-1')).toBeUndefined();
     expect(marketEventPrice('invalid')).toBeUndefined();
