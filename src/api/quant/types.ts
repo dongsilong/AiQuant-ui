@@ -182,8 +182,8 @@ export interface StrategyParameterDescriptor {
   type: 'number' | 'boolean' | 'string' | 'select';
   defaultValue?: number | string | boolean | null;
   required: boolean;
-  minimum?: number;
-  maximum?: number;
+  minimum?: number | string;
+  maximum?: number | string;
   minimumExclusive: boolean;
   maximumExclusive: boolean;
   options: string[];
