@@ -372,6 +372,46 @@ export interface QuantAccountStreamEvent {
   snapshotAvailable?: boolean;
 }
 
+export interface StrategySlopeTelemetryEvent {
+  type?: string;
+  strategyId?: number | string;
+  instanceId?: number | string;
+  credentialId?: number | string;
+  symbol?: string;
+  interval?: string;
+  currentPrice?: string;
+  referenceOpenPrice?: string;
+  slopePercent?: string;
+  degrees?: string;
+  entryThreshold?: string;
+  entryApproved?: boolean;
+  eventTime?: string;
+  receivedAt?: string;
+  sequence?: number;
+  slopeReady?: boolean;
+  ma5?: string;
+  ma7?: string;
+  maTrend?: string;
+  maReady?: boolean;
+  maBlockReason?: string;
+  maLastClosedKlineOpenTime?: string;
+  maEventTime?: string;
+  maReceivedAt?: string;
+  slopeFreshForMillis?: number;
+  maFreshForMillis?: number;
+  publishedAt?: string;
+  displayCurrentPrice?: string;
+  displayReferenceOpenPrice?: string;
+  displaySlopePercent?: string;
+  displayDegrees?: string;
+  displayEventTime?: string;
+  displayReceivedAt?: string;
+  displayFreshForMillis?: number;
+  displaySource?: string;
+  dataSource?: string;
+  slopeBlockReason?: string;
+}
+
 export interface StrategyPositionPerformanceEvent {
   credentialId?: number | string;
   instanceId?: number | string;
