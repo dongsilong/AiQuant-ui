@@ -127,7 +127,7 @@ export interface OrderLedgerRow {
   positionSide?: string | null;
   reduceOnly?: boolean | null;
   type: string;
-  price: string;
+  price: string | null;
   averagePrice?: string | null;
   originalQuantity: string;
   executedQuantity: string;
