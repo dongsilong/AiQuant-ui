@@ -440,11 +440,11 @@ export interface StrategyPositionPerformanceEvent {
   highestPriceSinceEntry?: string | null;
   lowestPriceSinceEntry?: string | null;
   maximumReturnRate?: string | null;
-  highestStep?: number | null;
-  confirmedProtectionStep?: number | null;
+  highestStep?: number;
+  confirmedProtectionStep?: number;
   frozenLeverage?: number | null;
   ladderMaximumReturnRate?: string | null;
-  updatedAt?: string | null;
+  updatedAt?: string;
 }
 
 export interface DashboardOverview {
