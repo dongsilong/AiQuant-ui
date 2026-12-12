@@ -5,6 +5,7 @@ import {
   exactCloseQuantity,
   decimalSign,
   marketEventPrice,
+  marketKlineSnapshot,
   decimalCompare,
   decimalMaxStrings,
   decimalAddStrings,
@@ -207,6 +208,35 @@ describe('exact decimal position quantity checks', () => {
     expect(decimalSign('-12345678901234567890.0000000000000001')).toBe(-1);
     expect(decimalSign('0.00000000000000000000')).toBe(0);
     expect(decimalSign('invalid')).toBeUndefined();
+  });
+});
+
+describe('market KLINE decimal contract', () => {
+  const kline = {
+    openTime: '2026-12-12T00:00:00Z',
+    closeTime: '2026-12-12T00:14:59.999Z',
+    open: '9007199254740993.123456789',
+    high: '9007199254740994.123456789',
+    low: '9007199254740992.123456789',
+    close: '9007199254740993.000000001',
+    volume: '0.00000000000000000001',
+    closed: false
+  };
+
+  it('preserves high-precision OHLCV decimal strings', () => {
+    expect(marketKlineSnapshot(kline)).toBe(kline);
+  });
+
+  it('rejects numeric OHLCV values and malformed timestamps', () => {
+    expect(marketKlineSnapshot({ ...kline, open: 9007199254740993 })).toBeUndefined();
+    expect(marketKlineSnapshot({ ...kline, volume: 0.000001 })).toBeUndefined();
+    expect(marketKlineSnapshot({ ...kline, openTime: 'invalid' })).toBeUndefined();
+  });
+
+  it('allows zero volume but rejects negative volume and non-positive prices', () => {
+    expect(marketKlineSnapshot({ ...kline, volume: '0' })).toBeDefined();
+    expect(marketKlineSnapshot({ ...kline, volume: '-0.1' })).toBeUndefined();
+    expect(marketKlineSnapshot({ ...kline, low: '0' })).toBeUndefined();
   });
 });
 
