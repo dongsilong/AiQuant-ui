@@ -4,7 +4,7 @@
  */
 export const parseStrategyParams = (json: string): Record<string, unknown> => {
   const normalized = json.replace(
-    /("(?:\\.|[^"\\])*")|(-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)/g,
+    /("(?:\\.|[^"\\])*")|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
     (token, quoted: string | undefined, numeric: string | undefined) => quoted ?? JSON.stringify(numeric)
   );
   const value: unknown = JSON.parse(normalized);
