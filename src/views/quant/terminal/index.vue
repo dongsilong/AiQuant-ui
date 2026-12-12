@@ -2084,8 +2084,8 @@ function slopeRowClassName({ row }: { row: Partial<SlopeRow> }): string {
   if (thresholdComparison === undefined) return '';
   if (thresholdComparison > 0) return 'slope-row-danger';
   const warningThreshold = decimalAddStrings(row.entryAngleDegrees, '-10');
-  return warningThreshold !== undefined && decimalCompare(degrees, warningThreshold) >= 0
-    ? 'slope-row-warning' : '';
+  const warningComparison = warningThreshold === undefined ? undefined : decimalCompare(degrees, warningThreshold);
+  return warningComparison !== undefined && warningComparison >= 0 ? 'slope-row-warning' : '';
 }
 
 async function openSlopePanel() {
