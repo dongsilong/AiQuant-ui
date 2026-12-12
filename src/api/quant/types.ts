@@ -92,7 +92,7 @@ export interface PositionSnapshot {
   unrealizedPnl: string;
   liquidationPrice: string;
   margin: string | null;
-  leverage?: number;
+  leverage?: number | null;
   maximumReturnRate?: string;
   takeProfitPrice?: string | null;
   stopLossPrice?: string | null;
@@ -111,7 +111,7 @@ export interface OrderSnapshot {
   executedQuantity: string;
   updateTime: string;
   averagePrice?: string | null;
-  positionSide?: string;
+  positionSide?: string | null;
   reduceOnly?: boolean | null;
   closePosition?: boolean | null;
   createTime?: string | null;
@@ -148,9 +148,9 @@ export interface ProtectionOrderSnapshot {
   triggerPrice: string | null;
   updateTime: string;
   executedQuantity?: string | null;
-  reduceOnly?: boolean;
-  closePosition?: boolean;
-  actualOrderId?: string;
+  reduceOnly?: boolean | null;
+  closePosition?: boolean | null;
+  actualOrderId?: string | null;
   actualPrice?: string | null;
   createTime?: string | null;
   triggerTime?: string | null;
