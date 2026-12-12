@@ -4,6 +4,7 @@ import {
   accountStreamRetryDelay,
   exactCloseQuantity,
   decimalSign,
+  marketEventPrice,
   decimalCompare,
   decimalMaxStrings,
   decimalAddStrings,
@@ -210,6 +211,15 @@ describe('exact decimal position quantity checks', () => {
 });
 
 describe('exact decimal comparisons', () => {
+  it('accepts only positive decimal strings for market event prices', () => {
+    expect(marketEventPrice('9007199254740993.123456789')).toBe('9007199254740993.123456789');
+    expect(marketEventPrice('1e-8')).toBe('1e-8');
+    expect(marketEventPrice(9007199254740993)).toBeUndefined();
+    expect(marketEventPrice('0')).toBeUndefined();
+    expect(marketEventPrice('-1')).toBeUndefined();
+    expect(marketEventPrice('invalid')).toBeUndefined();
+  });
+
   it('compares values beyond Number precision and selects the exact maximum', () => {
     expect(decimalCompare('9007199254740993.01', '9007199254740993.1')).toBe(-1);
     expect(decimalCompare('0.0000000000000000002', '0.0000000000000000001')).toBe(1);
