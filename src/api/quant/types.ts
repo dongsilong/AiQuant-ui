@@ -434,16 +434,16 @@ export interface StrategyPositionPerformanceEvent {
   symbol?: string;
   pluginCode?: string;
   direction?: string;
-  entryPrice?: string;
-  initialPositionQty?: string;
-  initialMargin?: string;
-  highestPriceSinceEntry?: string;
-  lowestPriceSinceEntry?: string;
-  maximumReturnRate?: string;
+  entryPrice?: string | null;
+  initialPositionQty?: string | null;
+  initialMargin?: string | null;
+  highestPriceSinceEntry?: string | null;
+  lowestPriceSinceEntry?: string | null;
+  maximumReturnRate?: string | null;
   highestStep?: number;
   confirmedProtectionStep?: number;
   frozenLeverage?: number;
-  ladderMaximumReturnRate?: string;
+  ladderMaximumReturnRate?: string | null;
   updatedAt?: string;
 }
 
