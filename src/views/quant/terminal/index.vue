@@ -1177,7 +1177,6 @@ function applyPositionPerformanceEvent(event: StrategyPositionPerformanceEvent) 
     ...(old || ({} as StrategyPositionStateVO)),
     ...event,
     entryPrice: event.entryPrice ?? old?.entryPrice,
-    positionQty: event.initialPositionQty ?? old?.positionQty,
     initialPositionQty: event.initialPositionQty ?? old?.initialPositionQty,
     initialMargin: event.initialMargin ?? old?.initialMargin,
     highestPriceSinceEntry: decimalMaxStrings(old?.highestPriceSinceEntry, event.highestPriceSinceEntry)
@@ -1198,7 +1197,7 @@ function applyPositionPerformanceEvent(event: StrategyPositionPerformanceEvent) 
     }
   }
   const ladderMaximumReturnRate = decimalMaxStrings(old?.ladderMaximumReturnRate, event.ladderMaximumReturnRate);
-  if (ladderMaximumReturnRate !== undefined) row.ladderMaximumReturnRate = ladderMaximumReturnRate;
+  row.ladderMaximumReturnRate = ladderMaximumReturnRate ?? old?.ladderMaximumReturnRate ?? event.ladderMaximumReturnRate ?? undefined;
   row.frozenLeverage = event.frozenLeverage ?? old?.frozenLeverage;
   if (index >= 0) positionHistories.value.splice(index, 1, row);
   else positionHistories.value = [...positionHistories.value, row];
