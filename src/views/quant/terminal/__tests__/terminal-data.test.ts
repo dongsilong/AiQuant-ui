@@ -389,7 +389,7 @@ describe('terminal account data', () => {
     expect(aggregateLivePositionPnl([], new Map(), 10000)).toBe('0');
   });
   it('values a negative BOTH position as short', () => {
-    const result = positionMetrics({ ...position, side: 'BOTH', quantity: '-100' }, 1.98);
+    const result = positionMetrics({ ...position, side: 'BOTH', quantity: '-100' }, '1.98');
     expect(result.unrealizedPnl).toBe('2');
     expect(result.returnRate).toBe('10.1010101');
   });
