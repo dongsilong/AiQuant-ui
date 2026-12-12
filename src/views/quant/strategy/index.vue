@@ -237,13 +237,11 @@
       />
       <el-form v-else label-width="150px">
         <el-form-item v-for="item in parameterFields" :key="item.key" :label="item.label">
-          <el-input-number
+          <el-input
             v-if="item.type === 'number'"
-            :model-value="Number(parameterValues[item.key] ?? item.defaultValue ?? 0)"
-            :min="item.minimum"
-            :max="item.maximum"
-            :step="item.minimum !== undefined && item.minimum >= 0 && item.maximum !== undefined && item.maximum <= 1 ? 0.01 : 1"
-            controls-position="right"
+            :model-value="String(parameterValues[item.key] ?? item.defaultValue ?? '')"
+            type="text"
+            inputmode="decimal"
             @update:model-value="value => (parameterValues[item.key] = value)"
           />
           <el-switch
