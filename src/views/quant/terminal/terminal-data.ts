@@ -80,6 +80,10 @@ export function slopeBlockReasonLabel(reason: unknown): string {
 
 type Decimal = { coefficient: bigint; scale: number };
 
+function exchangeDecimal(value: unknown): string | undefined {
+  return typeof value === 'string' && decimal(value) !== undefined ? value : undefined;
+}
+
 function decimal(value: unknown): Decimal | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const match = String(value).trim().match(/^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/);
@@ -466,12 +470,15 @@ export function mergeAccountPosition(previous: PositionSnapshot | undefined, raw
         margin: ''
       };
   // ACCOUNT_UPDATE does not contain mark price, leverage or position initial margin. iw is isolated wallet.
-  if (decimal(raw.pa) !== undefined) {
-    row.quantity = String(raw.pa);
+  const quantity = exchangeDecimal(raw.pa);
+  const entryPrice = exchangeDecimal(raw.ep);
+  const unrealizedPnl = exchangeDecimal(raw.up);
+  if (quantity !== undefined) {
+    row.quantity = quantity;
     if (previous && row.quantity !== previous.quantity) row.margin = '';
   }
-  if (decimal(raw.ep) !== undefined) row.entryPrice = String(raw.ep);
-  if (decimal(raw.up) !== undefined) row.unrealizedPnl = String(raw.up);
+  if (entryPrice !== undefined) row.entryPrice = entryPrice;
+  if (unrealizedPnl !== undefined) row.unrealizedPnl = unrealizedPnl;
   return row;
 }
 
@@ -490,9 +497,9 @@ export function updateOrders(rows: OrderSnapshot[], raw: RawFields): OrderSnapsh
       side: String(raw.S ?? previous?.side ?? ''),
       type: String(raw.o ?? previous?.type ?? ''),
       status: String(raw.X),
-      price: String(raw.p ?? previous?.price ?? ''),
-      originalQuantity: String(raw.q ?? previous?.originalQuantity ?? ''),
-      executedQuantity: String(raw.z ?? previous?.executedQuantity ?? ''),
+      price: exchangeDecimal(raw.p) ?? previous?.price ?? '',
+      originalQuantity: exchangeDecimal(raw.q) ?? previous?.originalQuantity ?? '',
+      executedQuantity: exchangeDecimal(raw.z) ?? previous?.executedQuantity ?? '',
       updateTime: numeric(raw.T) !== undefined ? new Date(Number(raw.T)).toISOString() : (previous?.updateTime ?? '')
     },
     ...remaining
@@ -504,8 +511,10 @@ export function accountTrade(
   credentialId: string | number,
   formatTime: (time: number) => string
 ): TradeRecord | undefined {
-  const quantity = decimal(raw.l),
-    price = decimal(raw.L),
+  const quantityValue = exchangeDecimal(raw.l),
+    priceValue = exchangeDecimal(raw.L),
+    quantity = decimal(quantityValue),
+    price = decimal(priceValue),
     tradeId = exactIntegerId(raw.t),
     orderId = exactIntegerId(raw.i),
     time = numeric(raw.T);
@@ -529,10 +538,10 @@ export function accountTrade(
     userId: '',
     symbol: String(raw.s),
     side: String(raw.S),
-    quantity: String(raw.l),
-    price: String(raw.L),
-    commission: String(raw.n ?? '0'),
-    realizedPnl: String(raw.rp ?? '0'),
+    quantity: quantityValue!,
+    price: priceValue!,
+    commission: exchangeDecimal(raw.n) ?? '0',
+    realizedPnl: exchangeDecimal(raw.rp) ?? '0',
     tradeTime: formatTime(time),
     exchangeTradeId: tradeId,
     exchangeOrderId: orderId
@@ -679,8 +688,8 @@ export function updateProtectionOrders(
       side: String(raw.S ?? previous?.side ?? ''),
       positionSide: String(raw.ps ?? previous?.positionSide ?? 'BOTH'),
       type: String(raw.o ?? previous?.type ?? ''),
-      quantity: String(raw.q ?? previous?.quantity ?? ''),
-      triggerPrice: String(raw.tp ?? previous?.triggerPrice ?? ''),
+      quantity: exchangeDecimal(raw.q) ?? previous?.quantity ?? '',
+      triggerPrice: exchangeDecimal(raw.tp) ?? previous?.triggerPrice ?? '',
       updateTime: new Date(time).toISOString(),
       reduceOnly: typeof raw.R === 'boolean' ? raw.R : previous?.reduceOnly,
       closePosition: typeof raw.cp === 'boolean' ? raw.cp : previous?.closePosition
