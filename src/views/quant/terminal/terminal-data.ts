@@ -253,7 +253,7 @@ export function exactCloseQuantity(value: string): string | undefined {
   return /[1-9]/.test(positive) ? positive : undefined;
 }
 
-function positionPnl(item: PositionSnapshot, liveMark?: number | string): Decimal | undefined {
+function positionPnl(item: PositionSnapshot, liveMark?: string): Decimal | undefined {
   const freshMark = decimal(liveMark);
   const mark = freshMark && freshMark.coefficient > 0n ? freshMark : decimal(item.markPrice);
   const validMark = mark && mark.coefficient > 0n ? mark : undefined;
@@ -271,7 +271,7 @@ function positionPnl(item: PositionSnapshot, liveMark?: number | string): Decima
 }
 
 /** Return exact decimal strings for single-position monetary display fields. */
-export function positionMetricStrings(item: PositionSnapshot, liveMark?: number | string) {
+export function positionMetricStrings(item: PositionSnapshot, liveMark?: string) {
   const freshMark = decimal(liveMark);
   const mark = freshMark && freshMark.coefficient > 0n ? freshMark : decimal(item.markPrice);
   const validMark = mark && mark.coefficient > 0n ? mark : undefined;
@@ -295,28 +295,14 @@ export function positionMetricStrings(item: PositionSnapshot, liveMark?: number 
   };
 }
 
-export function positionMetrics(item: PositionSnapshot, liveMark?: number | string) {
-  const freshMark = decimal(liveMark);
-  const mark = freshMark && freshMark.coefficient > 0n ? freshMark : decimal(item.markPrice);
-  const validMark = mark && mark.coefficient > 0n ? mark : undefined;
-  const quantity = decimal(item.quantity);
-  const pnl = positionPnl(item, liveMark);
-  const notional = validMark && quantity
-    ? multiplyDecimal({ ...quantity, coefficient: quantity.coefficient < 0n ? -quantity.coefficient : quantity.coefficient }, validMark)
-    : undefined;
-  const leverage = decimal(item.leverage);
-  const margin = freshMark && freshMark.coefficient > 0n && leverage && leverage.coefficient > 0n && notional
-    ? divideDecimal(notional, leverage)
-    : decimal(item.margin);
-  const returnRate = pnl && margin && margin.coefficient > 0n
-    ? divideDecimal(multiplyDecimal(pnl, { coefficient: 100n, scale: 0 }), margin, 8)
-    : undefined;
+export function positionMetrics(item: PositionSnapshot, liveMark?: string) {
+  const metrics = positionMetricStrings(item, liveMark);
   return {
     ...item,
-    markPrice: validMark ? decimalString(validMark) : undefined,
-    unrealizedPnl: pnl ? decimalString(pnl) : undefined,
-    notional: notional ? decimalString(notional) : undefined,
-    returnRate: returnRate ? decimalString(returnRate) : undefined
+    markPrice: metrics.markPriceText,
+    unrealizedPnl: metrics.unrealizedPnlText,
+    notional: metrics.notionalText,
+    returnRate: metrics.returnRateText
   };
 }
 
