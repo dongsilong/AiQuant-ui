@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
+import { marketKlineSnapshot } from '../terminal-data';
 
 const validKline = {
   openTime: '2026-12-12T00:00:00Z',
@@ -38,6 +39,7 @@ function setup() {
     viewportSnapshot: undefined as any,
     initialRightGapApplied: false,
     selectedMarketRunMode: vi.fn(() => 'TESTNET'),
+    marketKlineSnapshot,
     listRealtimeKlines: vi.fn(async () => ({ data: [validKline] })),
     listSymbol: vi.fn(async () => ({ data: { rows: [{ id: '1', symbol: 'BRUSDT' }] } })),
     symbolOptions: { value: [] as any[] },
@@ -71,6 +73,7 @@ function setupMarketLoad(pending: Promise<any>, initialKlines = [{ openTime: 'ol
     dataGeneration: 1,
     symbolRequest: 0,
     selectedMarketRunMode: vi.fn(() => 'TESTNET'),
+    marketKlineSnapshot,
     listRealtimeKlines: vi.fn(() => pending),
     listSymbol: vi.fn(async () => ({ data: { rows: [] } })),
     chartLoading: { value: true },
