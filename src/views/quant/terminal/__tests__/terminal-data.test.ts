@@ -460,6 +460,29 @@ describe('terminal account data', () => {
     expect(result.margin).toBe('');
     expect(positionMetrics(result).returnRate).toBeUndefined();
   });
+  it('rejects numeric JSON values for account position decimals', () => {
+    const result = mergeAccountPosition(position, {
+      pa: 9007199254740993,
+      ep: 2.01,
+      up: 0.123456789
+    });
+    expect(result.quantity).toBe(position.quantity);
+    expect(result.entryPrice).toBe(position.entryPrice);
+    expect(result.unrealizedPnl).toBe(position.unrealizedPnl);
+  });
+
+  it('rejects numeric JSON values for trade decimals', () => {
+    expect(accountTrade({
+      ...fill,
+      l: 9007199254740993,
+      L: 2.123456789
+    }, 'account', () => '2026-10-09 12:00:00')).toBeUndefined();
+    expect(accountTrade({
+      ...fill,
+      n: 0.123456789
+    }, 'account', () => '2026-10-09 12:00:00')).toBeUndefined();
+  });
+
   it('uses last fill quantity and price and deduplicates replay', () => {
     const trade = accountTrade(fill, 'account', () => '2026-10-09 12:00:00')!;
     expect(trade.quantity).toBe('2');
@@ -489,6 +512,13 @@ describe('terminal account data', () => {
   it('ignores non-trade order updates', () => {
     expect(accountTrade({ ...fill, x: 'NEW' }, 'account', String)).toBeUndefined();
   });
+  it('does not stringify numeric order decimals from raw account events', () => {
+    const rows = updateOrders([], { ...fill, q: 9007199254740993, z: 0.1, p: 2.123456789 });
+    expect(rows[0]?.originalQuantity).toBe('');
+    expect(rows[0]?.executedQuantity).toBe('');
+    expect(rows[0]?.price).toBe('');
+  });
+
   it('keeps partial orders but removes filled and expired-in-match orders', () => {
     const rows = updateOrders([], { ...fill, q: '5', z: '2', p: '3' });
     expect(rows).toHaveLength(1);
