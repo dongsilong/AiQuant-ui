@@ -526,6 +526,8 @@ export function accountTrade(
     quantity.coefficient <= 0n ||
     !price ||
     price.coefficient <= 0n ||
+    (raw.n !== undefined && exchangeDecimal(raw.n) === undefined) ||
+    (raw.rp !== undefined && exchangeDecimal(raw.rp) === undefined) ||
     tradeId === undefined ||
     orderId === undefined ||
     time === undefined
