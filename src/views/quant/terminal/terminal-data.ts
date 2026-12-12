@@ -184,6 +184,11 @@ export function decimalSign(value: unknown): -1 | 0 | 1 | undefined {
   return parsed ? parsed.coefficient < 0n ? -1 : parsed.coefficient > 0n ? 1 : 0 : undefined;
 }
 
+/** Accept only exact positive decimal strings from market-stream JSON. */
+export function marketEventPrice(value: unknown): string | undefined {
+  return typeof value === 'string' && decimalSign(value) === 1 ? value : undefined;
+}
+
 export function decimalStringValue(value: unknown): string | undefined {
   const parsed = decimal(value);
   return parsed ? decimalString(parsed) : undefined;
