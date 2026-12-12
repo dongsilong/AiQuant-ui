@@ -110,7 +110,7 @@ export interface OrderSnapshot {
   originalQuantity: string;
   executedQuantity: string;
   updateTime: string;
-  averagePrice?: string;
+  averagePrice?: string | null;
   positionSide?: string;
   reduceOnly?: boolean;
   closePosition?: boolean;
