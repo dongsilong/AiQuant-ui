@@ -512,7 +512,7 @@ import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
   positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalStringValue, decimalCompare, decimalMaxStrings, decimalMinStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, decimalSign, decimalStringValue, decimalCompare, decimalMaxStrings, decimalMinStrings, decimalAddStrings, decimalPercentChange, decimalToFixed, marketEventPrice, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -1445,16 +1445,17 @@ function applyInitialChartRightGap() {
 // ==================== 实时行情处理 ====================
 function applyEvent(e: any) {
   const eventSymbol = String(e.symbol || '').toUpperCase();
-  if (e.type === 'MARK' && e.price && !e.replay && eventSymbol) {
+  const eventPrice = marketEventPrice(e.price);
+  if (e.type === 'MARK' && eventPrice && !e.replay && eventSymbol) {
     const matchingPositions = positions.value.filter(position => position.symbol.toUpperCase() === eventSymbol);
     if (matchingPositions.length) {
       const next = new Map(positionMarketMarks.value);
-      next.set(eventSymbol, { price: String(e.price), receivedAt: Date.now() });
+      next.set(eventSymbol, { price: eventPrice, receivedAt: Date.now() });
       positionMarketMarks.value = next;
       const returnRatePeaks = new Map(positionReturnRatePeaks.value);
       let changed = false;
       for (const position of matchingPositions) {
-        const rate = positionMetrics(position, e.price).returnRate;
+        const rate = positionMetrics(position, eventPrice).returnRate;
         const key = `${credentialId.value}|${position.symbol.toUpperCase()}|${position.side.toUpperCase()}|${position.entryPrice}`;
         if (rate !== undefined && (decimalCompare(rate, returnRatePeaks.get(key)) ?? 1) > 0) {
           returnRatePeaks.set(key, rate);
@@ -1473,10 +1474,10 @@ function applyEvent(e: any) {
     streamStatus.value = 'DISCONNECTED';
     price.value = undefined;
   } else if (eventSymbol !== symbol.value.toUpperCase()) return;
-  else if (e.type === 'TRADE' && e.price)
-    price.value = { ...(price.value as PriceSnapshot), lastTradePrice: e.price, observedAt: e.eventTime };
-  else if (e.type === 'MARK' && e.price) {
-    price.value = { ...(price.value as PriceSnapshot), markPrice: e.price, observedAt: e.eventTime };
+  else if (e.type === 'TRADE' && eventPrice)
+    price.value = { ...(price.value as PriceSnapshot), lastTradePrice: eventPrice, observedAt: e.eventTime };
+  else if (e.type === 'MARK' && eventPrice) {
+    price.value = { ...(price.value as PriceSnapshot), markPrice: eventPrice, observedAt: e.eventTime };
   } else if (e.type === 'KLINE' && e.kline) {
     const i = klines.value.findIndex(x => x.openTime === e.kline.openTime);
     if (i < 0) klines.value = [...klines.value, e.kline].slice(-1000);
