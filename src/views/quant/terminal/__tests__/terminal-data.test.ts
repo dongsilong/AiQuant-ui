@@ -593,7 +593,8 @@ describe('terminal protection and pagination', () => {
     expect(protectionPriceLines([position, { ...position, symbol: 'BTCUSDT' }], [
       protection,
       { ...protection, algoId: '124', type: 'TAKE_PROFIT_MARKET', triggerPrice: '2.2' },
-      { ...protection, algoId: '125', status: 'CANCELED', triggerPrice: '1.7' }
+      { ...protection, algoId: '125', status: 'CANCELED', triggerPrice: '1.7' },
+      { ...protection, algoId: '126', quantity: null, triggerPrice: null, closePosition: true }
     ], 'PUMPUSDT')).toEqual([
       { value: 2.2, kind: 'takeProfit' },
       { value: 1.8, kind: 'stopLoss' }
