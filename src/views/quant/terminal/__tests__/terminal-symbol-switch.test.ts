@@ -4,6 +4,17 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
+const validKline = {
+  openTime: '2026-12-12T00:00:00Z',
+  closeTime: '2026-12-12T00:14:59.999Z',
+  open: '1.0001',
+  high: '1.0002',
+  low: '1.0000',
+  close: '1.00015',
+  volume: '0.0001',
+  closed: false
+};
+
 // Execute actual page handlers with isolated dependencies; no account or exchange requests.
 function executeFunction(name: string, context: Record<string, any>) {
   const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
@@ -27,7 +38,7 @@ function setup() {
     viewportSnapshot: undefined as any,
     initialRightGapApplied: false,
     selectedMarketRunMode: vi.fn(() => 'TESTNET'),
-    listRealtimeKlines: vi.fn(async () => ({ data: [{ openTime: 'new' }] })),
+    listRealtimeKlines: vi.fn(async () => ({ data: [validKline] })),
     listSymbol: vi.fn(async () => ({ data: { rows: [{ id: '1', symbol: 'BRUSDT' }] } })),
     symbolOptions: { value: [] as any[] },
     symbolInfo: { value: undefined as any },
@@ -180,7 +191,7 @@ describe('terminal symbol switching', () => {
     first.resolve({ data: [{ openTime: 'old' }] });
     await pending;
     expect(context.symbol.value).toBe('ENAUSDT');
-    expect(context.klines.value).toEqual([{ openTime: 'new' }]);
+    expect(context.klines.value).toEqual([validKline]);
   });
 
   it('retains the current chart and shows the cause when K-lines fail', async () => {
