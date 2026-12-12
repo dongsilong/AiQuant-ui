@@ -1603,7 +1603,7 @@ function connect() {
         'quant.market',
         data => {
           try {
-            const event = JSON.parse(data) as StrategySlopeTelemetryEvent;
+            const event = JSON.parse(data);
             applyEvent(event);
             if (event.type === 'ERROR' || event.type === 'DISCONNECTED') reconnect();
           } catch {
@@ -1981,7 +1981,7 @@ function connectSlopeStream() {
     data => {
       if (generation !== slopeStreamGeneration) return;
       try {
-        const event = JSON.parse(data);
+        const event = JSON.parse(data) as StrategySlopeTelemetryEvent;
         if (event.type === 'CONNECTED') {
           slopeRows.value.forEach(row => { row.status = 'CONNECTED'; });
           return;
