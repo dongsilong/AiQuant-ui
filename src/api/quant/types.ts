@@ -91,11 +91,11 @@ export interface PositionSnapshot {
   markPrice: string;
   unrealizedPnl: string;
   liquidationPrice: string;
-  margin: string;
+  margin: string | null;
   leverage?: number;
   maximumReturnRate?: string;
-  takeProfitPrice?: string;
-  stopLossPrice?: string;
+  takeProfitPrice?: string | null;
+  stopLossPrice?: string | null;
   updateTime?: string;
 }
 
@@ -112,9 +112,9 @@ export interface OrderSnapshot {
   updateTime: string;
   averagePrice?: string | null;
   positionSide?: string;
-  reduceOnly?: boolean;
-  closePosition?: boolean;
-  createTime?: string;
+  reduceOnly?: boolean | null;
+  closePosition?: boolean | null;
+  createTime?: string | null;
 }
 export interface OrderLedgerRow {
   id: string;
@@ -144,17 +144,17 @@ export interface ProtectionOrderSnapshot {
   side: string;
   positionSide: string;
   type: string;
-  quantity: string;
-  triggerPrice: string;
+  quantity: string | null;
+  triggerPrice: string | null;
   updateTime: string;
-  executedQuantity?: string;
+  executedQuantity?: string | null;
   reduceOnly?: boolean;
   closePosition?: boolean;
   actualOrderId?: string;
-  actualPrice?: string;
-  createTime?: string;
-  triggerTime?: string;
-  workingType?: string;
+  actualPrice?: string | null;
+  createTime?: string | null;
+  triggerTime?: string | null;
+  workingType?: string | null;
 }
 
 export interface TradeSnapshot {
