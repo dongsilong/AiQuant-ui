@@ -1659,10 +1659,12 @@ function applyRawAccountEvent(rawJson: string | undefined) {
       accountRevision++;
       const eventPositionRevision = ++positionRevision;
       const usdt = (raw.a.B || []).find(item => item.a === 'USDT');
-      if (usdt && account.value && usdt.wb !== undefined) account.value.walletBalance = String(usdt.wb);
+      if (usdt && account.value && typeof usdt.wb === 'string' && decimalSign(usdt.wb) !== undefined) {
+        account.value.walletBalance = usdt.wb;
+      }
       let positionChanged = false;
       for (const item of Array.isArray(raw.a.P) ? raw.a.P : []) {
-        if (!item.s || decimalSign(item.pa) === undefined) continue;
+        if (!item.s || typeof item.pa !== 'string' || decimalSign(item.pa) === undefined) continue;
         const index = positions.value.findIndex(p => p.symbol === item.s && (p.side || 'BOTH') === (item.ps || 'BOTH'));
         const previous = positions.value[index];
         const row = mergeAccountPosition(previous, item);
