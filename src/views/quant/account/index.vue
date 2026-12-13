@@ -185,7 +185,7 @@ import { useDict } from '@/utils/dict';
 import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/price-format';
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
-const positionDirection = (item: { side?: string; quantity?: string | number }) =>
+const positionDirection = (item: { side?: string; quantity?: string }) =>
   item.side === 'BOTH' ? ((decimalParts(item.quantity)?.coefficient ?? 0n) < 0n ? 'SHORT' : 'LONG') : item.side;
 
 const loading = ref(false);
@@ -210,7 +210,7 @@ const closeDialogVisible = ref(false);
 const closeLoading = ref(false);
 const closeForm = reactive({ symbol: '', positionSide: '', direction: '', side: '', quantity: '', maxQuantity: '' });
 
-const decimalParts = (value: string | number | undefined): { coefficient: bigint; scale: number } | undefined => {
+const decimalParts = (value: string | null | undefined): { coefficient: bigint; scale: number } | undefined => {
   if (value === undefined || value === null || value === '') return undefined;
   const match = String(value).trim().match(/^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/);
   if (!match) return undefined;
@@ -238,12 +238,12 @@ const formatParts = ({ coefficient, scale }: { coefficient: bigint; scale: numbe
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 };
 
-const formatDecimal = (value: string | number | undefined) => {
+const formatDecimal = (value: string | null | undefined) => {
   const parts = decimalParts(value);
   return parts ? formatParts(parts) : '-';
 };
 
-const formatAmount = (quantity: string | number, price: string | number) => {
+const formatAmount = (quantity: string, price: string) => {
   const left = decimalParts(quantity);
   const right = decimalParts(price);
   return left && right
@@ -261,7 +261,7 @@ const divideDecimal = (numerator: { coefficient: bigint; scale: number }, denomi
   return { coefficient: negative ? -quotient : quotient, scale: precision };
 };
 
-const formatRoi = (pnl: string | number, margin: string | number) => {
+const formatRoi = (pnl: string | null | undefined, margin: string | null | undefined) => {
   const numerator = decimalParts(pnl);
   const denominator = decimalParts(margin);
   if (!numerator || !denominator || denominator.coefficient === 0n) return '-';
