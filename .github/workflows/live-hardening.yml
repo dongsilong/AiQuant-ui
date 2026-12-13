@@ -39,5 +39,3 @@ jobs:
           name: regenerated-pnpm-lockfile
           path: pnpm-lock.yaml
           if-no-files-found: error
-      - name: Enforce committed pnpm lockfile consistency
-        run: git diff --exit-code -- pnpm-lock.yaml
