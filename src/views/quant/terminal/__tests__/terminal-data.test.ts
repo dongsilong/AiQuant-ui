@@ -263,18 +263,18 @@ describe('Binance 64-bit ID precision', () => {
 describe('terminal account data', () => {
   it('does not calculate a loss from a missing mark', () => {
     const result = positionMetrics({ ...position, markPrice: '0', unrealizedPnl: '0', margin: '' });
-    expect(result.unrealizedPnl).toBe(0);
+    expect(result.unrealizedPnl).toBe('0');
     expect(result.markPrice).toBeUndefined();
     expect(result.returnRate).toBeUndefined();
   });
   it('keeps server PnL until an actual mark arrives', () => {
-    expect(positionMetrics({ ...position, unrealizedPnl: '0.9' }).unrealizedPnl).toBe(0.9);
-    expect(positionMetrics(position, 2.02).unrealizedPnl).toBeCloseTo(2);
+    expect(positionMetrics({ ...position, unrealizedPnl: '0.9' }).unrealizedPnl).toBe('0.9');
+    expect(positionMetrics(position, '2.02').unrealizedPnl).toBe('2');
   });
   it('uses complete exchange snapshot PnL when live marks are unavailable', () => {
     const second = { ...position, symbol: 'ETHUSDT', side: 'SHORT', quantity: '-2', unrealizedPnl: '3' };
-    expect(aggregateSnapshotPositionPnl([position, second])).toBe(4);
-    expect(aggregateSnapshotPositionPnl([])).toBe(0);
+    expect(aggregateSnapshotPositionPnl([position, second])).toBe('4');
+    expect(aggregateSnapshotPositionPnl([])).toBe('0');
   });
   it('does not calculate snapshot PnL when any open position lacks a valid exchange PnL', () => {
     expect(aggregateSnapshotPositionPnl([{ ...position, unrealizedPnl: '' }])).toBeUndefined();
@@ -286,7 +286,7 @@ describe('terminal account data', () => {
       ['PUMPUSDT', { price: '2.02', receivedAt: 10000 }],
       ['ETHUSDT', { price: '99', receivedAt: 10000 }]
     ]);
-    expect(aggregateLivePositionPnl([position, second], marks, 10000)).toBeCloseTo(4);
+    expect(aggregateLivePositionPnl([position, second], marks, 10000)).toBe('4');
   });
   it('does not treat a missing, stale or invalid position mark as live PnL', () => {
     expect(aggregateLivePositionPnl([position], new Map(), 10000)).toBeUndefined();
@@ -296,11 +296,11 @@ describe('terminal account data', () => {
     }
   });
   it('returns zero only for a verified empty position list', () => {
-    expect(aggregateLivePositionPnl([], new Map(), 10000)).toBe(0);
+    expect(aggregateLivePositionPnl([], new Map(), 10000)).toBe('0');
   });
   it('values a negative BOTH position as short', () => {
-    const result = positionMetrics({ ...position, side: 'BOTH', quantity: '-100' }, 1.98);
-    expect(result.unrealizedPnl).toBeCloseTo(2);
+    const result = positionMetrics({ ...position, side: 'BOTH', quantity: '-100' }, '1.98');
+    expect(result.unrealizedPnl).toBe('2');
     expect(result.returnRate).toBeCloseTo((2 / 19.8) * 100);
   });
   it('preserves snapshot fields absent from ACCOUNT_UPDATE and ignores isolated wallet', () => {
