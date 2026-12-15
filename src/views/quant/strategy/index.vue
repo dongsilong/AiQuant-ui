@@ -562,8 +562,8 @@ const syncSymbolRows = (value: unknown) => {
       old.get(String(symbolId)) || {
         symbolId,
         intervalCode: form.defaultInterval || '15m',
-        openRatio: Number(form.defaultOpenRatio || 0.1),
-        stopLossRatio: Number(form.defaultStopLossRatio || 0.05),
+        openRatio: form.defaultOpenRatio || '0.1',
+        stopLossRatio: form.defaultStopLossRatio || '0.05',
         leverage: Number(form.defaultLeverage || 10),
         marginMode: form.defaultMarginMode || 'ISOLATED',
         paramsJson: form.paramsJson && form.paramsJson !== '{}' ? form.paramsJson : defaultParamsJson.value,
