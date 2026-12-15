@@ -96,6 +96,14 @@ describe('position maximum return calculation', () => {
     expect(positionMaximumReturnRate(position, 'account-1', [history], '105')).toBe('105');
   });
 
+  it('compares return-rate peaks beyond IEEE-754 precision', () => {
+    expect(
+      positionMaximumReturnRate(position, 'account-1', [
+        { ...history, maximumReturnRate: '1.000000000000000001' }
+      ], '1.000000000000000002')
+    ).toBe('1.000000000000000002');
+  });
+
   it('uses current return rate as the maximum until a higher live sample arrives', () => {
     expect(positionMaximumReturnRate(position, 'account-1', [], '10')).toBe('10');
   });
