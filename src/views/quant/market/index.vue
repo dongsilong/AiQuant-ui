@@ -171,6 +171,7 @@ import { useUserStore } from '@/store/modules/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {useDict} from "@/utils/dict";
 import { formatQuantLocalTime, formatQuantTime } from '@/utils/quant-time';
+import { displayDecimal } from '../components/ledger-display';
 
 const { quant_exchange_status } = toRefs<any>(useDict('quant_exchange_status'));
 
@@ -277,13 +278,8 @@ const queryParams = reactive<SymbolQuery>({
   favorite: undefined
 });
 const formatDecimal = (value: string | number | undefined) => {
-  if (value === undefined || value === null || value === '') return '—';
-  const text = String(value);
-  if (/e/i.test(text)) {
-    const expanded = Number(value).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 16 });
-    return expanded.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
-  }
-  return text.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+  const formatted = displayDecimal(value, 16);
+  return formatted === '-' ? '—' : formatted;
 };
 /** 搜索按钮操作 */
 const handleQuery = () => {
