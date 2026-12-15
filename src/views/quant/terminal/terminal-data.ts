@@ -118,6 +118,19 @@ export function exactCloseQuantity(value: string): string | undefined {
   return /[1-9]/.test(positive) ? positive : undefined;
 }
 
+function matchesPositionEntryPrice(positionEntry: string, historicalEntry: string | number | undefined): boolean {
+  if (compareDecimal(positionEntry, '0') !== 1 || compareDecimal(historicalEntry, '0') === undefined) return false;
+  const scaledTolerance = multiplyDecimal(positionEntry, '0.000001');
+  const tolerance = scaledTolerance && compareDecimal(scaledTolerance, '0.00000001') === 1
+    ? scaledTolerance
+    : '0.00000001';
+  const difference = addDecimal(String(historicalEntry), `-${positionEntry}`);
+  if (difference === undefined) return false;
+  const absoluteDifference = difference.startsWith('-') ? difference.slice(1) : difference;
+  const comparison = compareDecimal(absoluteDifference, tolerance);
+  return comparison !== undefined && comparison <= 0;
+}
+
 export function positionMetrics(item: PositionSnapshot, liveMark?: number | string) {
   const liveMarkText = liveMark === undefined ? undefined : String(liveMark);
   const freshMark = liveMarkText !== undefined && compareDecimal(liveMarkText, '0') === 1;
