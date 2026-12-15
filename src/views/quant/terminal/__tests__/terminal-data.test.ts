@@ -227,9 +227,13 @@ describe('Binance 64-bit ID precision', () => {
   });
   it('preserves Binance decimal JSON tokens before parsing account and order events', () => {
     const raw = parseBinanceAccountEvent(
-      '{"e":"ACCOUNT_UPDATE","a":{"P":[{"s":"BTCUSDT","pa":-0.000000000000000000123456789,"ep":9007199254740993.123456789,"up":0.0000000000000000000000001,"iw":12.340000000000000001}]}}'
+      '{"e":"ACCOUNT_UPDATE","a":{"B":[{"a":"USDT","wb":12.340000000000000001,"cw":12.340000000000000002,"bc":0.0000000000000000000000003}],"P":[{"s":"BTCUSDT","pa":-0.000000000000000000123456789,"ep":9007199254740993.123456789,"up":0.0000000000000000000000001,"iw":12.340000000000000001}]}}'
     );
+    const balance = (raw.a?.B || [])[0]!;
     const position = (raw.a?.P || [])[0]!;
+    expect(balance.wb).toBe('12.340000000000000001');
+    expect(balance.cw).toBe('12.340000000000000002');
+    expect(balance.bc).toBe('0.0000000000000000000000003');
     expect(position.pa).toBe('-0.000000000000000000123456789');
     expect(position.ep).toBe('9007199254740993.123456789');
     expect(position.up).toBe('0.0000000000000000000000001');
@@ -243,10 +247,14 @@ describe('Binance 64-bit ID precision', () => {
   });
   it('deduplicates distinct high-ID fills without collision', () => {
     const raw = parseBinanceAccountEvent(
-      '{"e":"ORDER_TRADE_UPDATE","o":{"s":"BTCUSDT","S":"BUY","x":"TRADE","i":9007199254740993,"t":9007199254740995,"l":"1","L":"2","T":1000}}'
+      '{"e":"ORDER_TRADE_UPDATE","o":{"s":"BTCUSDT","S":"BUY","x":"TRADE","i":9007199254740993,"t":9007199254740995,"l":"1","L":"2","Y":0.000000000000000000123456789,"Q":9007199254740993.123456789,"a":12.340000000000000001,"AP":2.000000000000000001,"T":1000}}'
     );
     const first = accountTrade(raw.o as Record<string, unknown>, 'credential', () => '2026-10-14 00:00:00')!;
     expect(first.exchangeTradeId).toBe('9007199254740995');
+    expect(raw.o?.Y).toBe('0.000000000000000000123456789');
+    expect(raw.o?.Q).toBe('9007199254740993.123456789');
+    expect(raw.o?.a).toBe('12.340000000000000001');
+    expect(raw.o?.AP).toBe('2.000000000000000001');
     const next = { ...first, id: 'BTCUSDT:9007199254740997', exchangeTradeId: '9007199254740997' };
     expect(mergeTrades([first], [next])).toHaveLength(2);
   });
