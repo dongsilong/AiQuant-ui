@@ -203,7 +203,7 @@ export interface ClosePositionForm {
   symbol: string;
   side: string;
   positionSide: string;
-  quantity: string | number;
+  quantity: string;
   idempotencyKey: string;
 }
 
