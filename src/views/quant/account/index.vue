@@ -188,11 +188,12 @@ import {
   syncTrades
 } from '@/api/quant';
 import { useDict } from '@/utils/dict';
+import { addDecimal, compareDecimal, displayDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';
 import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/price-format';
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
 const positionDirection = (item: { side?: string; quantity?: string | number }) =>
-  item.side === 'BOTH' ? (Number(item.quantity) < 0 ? 'SHORT' : 'LONG') : item.side;
+  item.side === 'BOTH' ? (compareDecimal(item.quantity, '0') === -1 ? 'SHORT' : 'LONG') : item.side;
 
 const loading = ref(false);
 const loadingTab = ref(false);
@@ -214,7 +215,7 @@ const tradeTimeRange = ref<string[]>([]);
 const syncLoading = ref(false);
 const closeDialogVisible = ref(false);
 const closeLoading = ref(false);
-const closeForm = reactive({ symbol: '', positionSide: '', direction: '', side: '', quantity: 0, maxQuantity: 0 });
+const closeForm = reactive({ symbol: '', positionSide: '', direction: '', side: '', quantity: '', maxQuantity: '' });
 
 const formatDecimal = (value: string | number | undefined) => {
   if (value === undefined || value === null || value === '') return '-';
@@ -310,7 +311,7 @@ const submitCancel = async (row: OrderSnapshot) => {
 };
 
 const openClose = (row: PositionSnapshot) => {
-  const quantity = Number(row.quantity);
+  const quantity = row.quantity;
   closeForm.symbol = row.symbol;
   closeForm.positionSide = row.side;
   closeForm.direction = positionDirection(row) || '';
@@ -321,7 +322,7 @@ const openClose = (row: PositionSnapshot) => {
 };
 
 const submitClose = async () => {
-  if (!credentialId.value || closeForm.quantity <= 0) return;
+  if (!credentialId.value || compareDecimal(closeForm.quantity, '0') !== 1 || compareDecimal(closeForm.quantity, closeForm.maxQuantity) === 1) return;
   closeLoading.value = true;
   try {
     await closePosition({
