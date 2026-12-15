@@ -114,13 +114,13 @@ type DecimalParts = { coefficient: bigint; scale: number };
 
 const decimalParts = (value: unknown): DecimalParts | undefined => {
   if (value === undefined || value === null || value === '') return undefined;
-  const match = String(value).trim().match(/^([+-]?)(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$/);
+  const match = String(value).trim().match(/^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/);
   if (!match) return undefined;
   const [, sign, integer, fraction = '', exponentText = '0'] = match;
   const exponent = Number(exponentText);
   const scale = fraction.length - exponent;
   if (!Number.isSafeInteger(scale) || Math.abs(scale) > 1000) return undefined;
-  const digits = BigInt((integer + fraction).replace(/^0+(?=\\d)/, '') || '0');
+  const digits = BigInt((integer + fraction).replace(/^0+(?=\d)/, '') || '0');
   return { coefficient: (sign === '-' ? -digits : digits) * (scale < 0 ? 10n ** BigInt(-scale) : 1n), scale: Math.max(0, scale) };
 };
 
@@ -168,7 +168,7 @@ export const divideDecimal = (left: unknown, right: unknown, fractionDigits = 24
   const quotient = numerator / denominator;
   const remainder = numerator % denominator;
   const rounded = (remainder < 0n ? -remainder : remainder) * 2n >= (denominator < 0n ? -denominator : denominator)
-    ? quotient + (numerator < 0n !== denominator < 0n ? -1n : 1n)
+    ? quotient + ((numerator < 0n) !== (denominator < 0n) ? -1n : 1n)
     : quotient;
   return normalizedDecimal(rounded, scale);
 };
