@@ -218,8 +218,9 @@ const formatAmount = (quantity: string | number, price: string | number) =>
 
 const formatRoi = (pnl: string | number, margin: string | number) => {
   const comparison = compareDecimal(margin, '0');
-  if (comparison === undefined || comparison === 0) return '-';
-  return `${formatDecimal(multiplyDecimal(divideDecimal(pnl, margin), '100'))}%`;
+  const ratio = divideDecimal(pnl, margin);
+  if (comparison !== 1 || ratio === undefined) return '-';
+  return `${formatDecimal(multiplyDecimal(ratio, '100'))}%`;
 };
 
 const summaryItems = computed(() => [
