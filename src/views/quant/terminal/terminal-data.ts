@@ -105,7 +105,7 @@ type BinanceAccountEvent = {
 };
 
 export function parseBinanceAccountEvent(rawJson: string): BinanceAccountEvent {
-  const exactDecimals = rawJson.replace(/("(?:p|q|ap|sp|rp|n|l|L|z|Z|pa|ep|up|iw|cr|b|wb|cw)"\s*:\s*)(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?=\s*[,}])/g, '$1"$2"');
+  const exactDecimals = rawJson.replace(/("(?:p|q|ap|sp|rp|n|l|L|z|Z|pa|ep|up|iw|cr|b|a|wb|cw|bc|Y|Q|AP)"\s*:\s*)(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?=\s*[,}])/g, '$1"$2"');
   const exactNumbers = exactDecimals.replace(/("(?:i|t|aid)"\s*:\s*)(\d+)(?=\s*[,}])/g, '$1"$2"');
   return JSON.parse(exactNumbers) as BinanceAccountEvent;
 }
