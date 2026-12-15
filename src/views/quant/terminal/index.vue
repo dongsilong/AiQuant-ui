@@ -2473,9 +2473,10 @@ async function waitForPositionClosed(positionSymbol: string) {
         snapshotPositionRevision
       );
       renderOverlays();
-      const remaining = positions.value.some(
-        item => item.symbol.toUpperCase() === positionSymbol.toUpperCase() && compareDecimal(item.quantity, '0') !== 0
-      );
+      const remaining = positions.value.some(item => {
+        const quantitySign = compareDecimal(item.quantity, '0');
+        return item.symbol.toUpperCase() === positionSymbol.toUpperCase() && (quantitySign === 1 || quantitySign === -1);
+      });
       if (!remaining) return;
     } catch {
       // 保留当前持仓显示，等待 SSE 或后续刷新确认，避免网络短暂失败导致误清空。
