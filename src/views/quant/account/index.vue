@@ -301,9 +301,9 @@ const openClose = (row: PositionSnapshot) => {
   closeForm.symbol = row.symbol;
   closeForm.positionSide = row.side;
   closeForm.direction = positionDirection(row) || '';
-  closeForm.side = row.side === 'SHORT' ? 'BUY' : row.side === 'LONG' ? 'SELL' : quantity >= 0 ? 'SELL' : 'BUY';
-  closeForm.quantity = Math.abs(quantity);
-  closeForm.maxQuantity = Math.abs(quantity);
+  closeForm.side = row.side === 'SHORT' ? 'BUY' : row.side === 'LONG' ? 'SELL' : compareDecimal(quantity, '0') === -1 ? 'BUY' : 'SELL';
+  closeForm.quantity = quantity.startsWith('-') ? quantity.slice(1) : quantity;
+  closeForm.maxQuantity = closeForm.quantity;
   closeDialogVisible.value = true;
 };
 
