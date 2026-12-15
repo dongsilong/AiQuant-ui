@@ -180,9 +180,14 @@ export function aggregateLivePositionPnl(
     if (quantity === 0) continue;
     const mark = marks.get(position.symbol.toUpperCase());
     if (!mark || compareDecimal(mark.price, '0') !== 1 || mark.receivedAt > now || now - mark.receivedAt > maxAgeMs) return undefined;
-    const pnl = positionMetrics(position, mark.price).unrealizedPnl;
+    const quantityText = position.quantity.startsWith('-') ? position.quantity.slice(1) : position.quantity;
+    const short = position.side === 'SHORT' || quantity === -1;
+    const priceDelta = short
+      ? addDecimal(position.entryPrice, `-${mark.price}`)
+      : addDecimal(mark.price, `-${position.entryPrice}`);
+    const pnl = multiplyDecimal(priceDelta, quantityText);
     if (pnl === undefined) return undefined;
-    total = addDecimal(total, String(pnl))!;
+    total = addDecimal(total, pnl)!;
   }
   return numeric(total);
 }
