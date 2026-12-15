@@ -93,7 +93,7 @@ export interface PositionSnapshot {
   liquidationPrice: string;
   margin: string;
   leverage?: number;
-  maximumReturnRate?: number;
+  maximumReturnRate?: string;
   takeProfitPrice?: string;
   stopLossPrice?: string;
 }
