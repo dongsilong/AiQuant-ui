@@ -6,7 +6,9 @@ import type {
   TradeRecord
 } from '@/api/quant/types';
 
-import { addDecimal, compareDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';\n\ntype RawFields = Record<string, unknown>;
+import { addDecimal, compareDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';
+
+type RawFields = Record<string, unknown>;
 
 /** Calculate bounded retry delay for account SSE reconnects. */
 export function accountStreamRetryDelay(retryCount: number, leaseNotOwned = false): number {
@@ -18,7 +20,7 @@ export function accountStreamRetryDelay(retryCount: number, leaseNotOwned = fals
 /** Build a de-duplicated market subscription list for the chart and open positions. */
 export function terminalMarketSubscriptions(
   chart: { symbol: string; interval: string },
-  positions: ReadonlyArray<{ symbol: string; quantity: string | number }>
+  positions: ReadonlyArray<{ symbol: string; quantity: string }>
 ): Array<{ symbol: string; interval: string }> {
   const subscriptions = new Map<string, { symbol: string; interval: string }>();
   const add = (symbol: string, interval: string) => {
@@ -27,8 +29,8 @@ export function terminalMarketSubscriptions(
   };
   add(chart.symbol, chart.interval);
   positions.forEach(position => {
-    const quantity = Number(position.quantity);
-    if (!Number.isFinite(quantity) || Math.abs(quantity) <= 0) return;
+    const quantity = compareDecimal(position.quantity, '0');
+    if (quantity === undefined || quantity === 0) return;
     const normalized = position.symbol.trim().toUpperCase();
     add(normalized, normalized === chart.symbol.trim().toUpperCase() ? chart.interval : '1m');
   });
@@ -116,42 +118,53 @@ export function exactCloseQuantity(value: string): string | undefined {
 }
 
 export function positionMetrics(item: PositionSnapshot, liveMark?: number | string) {
-  const freshMark = numeric(liveMark);
-  const mark = freshMark && freshMark > 0 ? freshMark : numeric(item.markPrice);
-  const validMark = mark && mark > 0 ? mark : undefined;
-  const quantity = numeric(item.quantity);
-  const entry = numeric(item.entryPrice);
-  const calculated =
-    validMark !== undefined && entry !== undefined && entry > 0 && quantity !== undefined
-      ? (quantity < 0 || item.side === 'SHORT' ? entry - validMark : validMark - entry) * Math.abs(quantity)
+  const liveMarkText = liveMark === undefined ? undefined : String(liveMark);
+  const freshMark = liveMarkText !== undefined && compareDecimal(liveMarkText, '0') === 1;
+  const markText = freshMark ? liveMarkText : item.markPrice;
+  const validMark = compareDecimal(markText, '0') === 1 ? numeric(markText) : undefined;
+  const quantitySign = compareDecimal(item.quantity, '0');
+  const quantityText = item.quantity.startsWith('-') ? item.quantity.slice(1) : item.quantity;
+  const short = item.side === 'SHORT' || quantitySign === -1;
+  const priceDelta = short
+    ? addDecimal(item.entryPrice, `-${markText}`)
+    : addDecimal(markText, `-${item.entryPrice}`);
+  const calculatedText =
+    validMark !== undefined && compareDecimal(item.entryPrice, '0') === 1 && quantitySign !== undefined
+      ? multiplyDecimal(priceDelta, quantityText)
       : undefined;
-  const pnl = freshMark && freshMark > 0 ? calculated : (numeric(item.unrealizedPnl) ?? calculated);
-  const notionalText = validMark !== undefined && quantity !== undefined\n    ? multiplyDecimal(quantityText, markText)\n    : undefined;\n  const notional = notionalText === undefined ? undefined : numeric(notionalText);
-  const margin =
-    freshMark && freshMark > 0 && item.leverage && item.leverage > 0 && notional !== undefined
-      ? numeric(divideDecimal(notionalText, String(item.leverage)))
-      : numeric(item.margin);
+  const pnlText = freshMark ? calculatedText : (compareDecimal(item.unrealizedPnl, item.unrealizedPnl) === 0 ? item.unrealizedPnl : calculatedText);
+  const notionalText = validMark !== undefined && quantitySign !== undefined
+    ? multiplyDecimal(quantityText, markText)
+    : undefined;
+  const marginText =
+    freshMark && item.leverage && item.leverage > 0 && notionalText !== undefined
+      ? divideDecimal(notionalText, String(item.leverage))
+      : item.margin;
+  const pnl = pnlText === undefined ? undefined : numeric(pnlText);
+  const margin = numeric(marginText);
   return {
     ...item,
     markPrice: validMark,
     unrealizedPnl: pnl,
-    notional,
-    returnRate: margin !== undefined && margin > 0 && pnl !== undefined\n      ? numeric(multiplyDecimal(divideDecimal(String(pnl), String(margin)), '100'))\n      : undefined
+    notional: notionalText === undefined ? undefined : numeric(notionalText),
+    returnRate:
+      pnlText !== undefined && compareDecimal(marginText, '0') === 1
+        ? numeric(multiplyDecimal(divideDecimal(pnlText, marginText), '100'))
+        : undefined
   };
 }
 
 /** Sum exchange-snapshot PnL as a display fallback when fresh mark samples are unavailable. */
 export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSnapshot>): number | undefined {
-  let total = 0;
+  let total = '0';
   for (const position of positions) {
-    const quantity = numeric(position.quantity);
+    const quantity = compareDecimal(position.quantity, '0');
     if (quantity === undefined) return undefined;
     if (quantity === 0) continue;
-    const pnl = numeric(position.unrealizedPnl);
-    if (pnl === undefined) return undefined;
-    total += pnl;
+    if (compareDecimal(position.unrealizedPnl, position.unrealizedPnl) === undefined) return undefined;
+    total = addDecimal(total, position.unrealizedPnl)!;
   }
-  return total;
+  return numeric(total);
 }
 
 /** Sum unrealized PnL only when every open position has a fresh mark-price sample. */
@@ -161,19 +174,18 @@ export function aggregateLivePositionPnl(
   now: number,
   maxAgeMs = 3000
 ): number | undefined {
-  let total = 0;
+  let total = '0';
   for (const position of positions) {
-    const quantity = numeric(position.quantity);
+    const quantity = compareDecimal(position.quantity, '0');
     if (quantity === undefined) return undefined;
     if (quantity === 0) continue;
     const mark = marks.get(position.symbol.toUpperCase());
-    const markPrice = numeric(mark?.price);
-    if (!mark || markPrice === undefined || markPrice <= 0 || mark.receivedAt > now || now - mark.receivedAt > maxAgeMs) return undefined;
-    const pnl = positionMetrics(position, markPrice).unrealizedPnl;
+    if (!mark || compareDecimal(mark.price, '0') !== 1 || mark.receivedAt > now || now - mark.receivedAt > maxAgeMs) return undefined;
+    const pnl = positionMetrics(position, mark.price).unrealizedPnl;
     if (pnl === undefined) return undefined;
-    total += pnl;
+    total = addDecimal(total, String(pnl))!;
   }
-  return total;
+  return numeric(total);
 }
 
 /** Return the highest Binance-style return-rate sample for this position cycle. */
