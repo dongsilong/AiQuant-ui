@@ -569,7 +569,7 @@ const trades = ref<TradeRecord[]>([]);
 const instances = ref<StrategyInstanceVO[]>([]);
 const positionHistories = ref<StrategyPositionStateVO[]>([]);
 const positionMarketMarks = ref(new Map<string, { price: string; receivedAt: number }>());
-const positionReturnRatePeaks = ref(new Map<string, number>());
+const positionReturnRatePeaks = ref(new Map<string, string>());
 const klines = ref<KlineSnapshot[]>([]);
 const price = ref<PriceSnapshot>();
 const symbolInfo = ref<SymbolVO>();
@@ -802,11 +802,11 @@ const positionRows = computed(() =>
     );
     const peakKey = `${credentialId.value}|${item.symbol.toUpperCase()}|${item.side.toUpperCase()}|${item.entryPrice}`;
     const observedPeak = positionReturnRatePeaks.value.get(peakKey);
-    const returnRatePeak = Math.max(metrics.returnRate ?? Number.NEGATIVE_INFINITY, observedPeak ?? Number.NEGATIVE_INFINITY);
+    const returnRatePeak = compareDecimal(metrics.returnRate, observedPeak) === 1 ? metrics.returnRate : observedPeak;
     const ladder = positionLadderMetrics(item, credentialId.value, positionHistories.value);
     return {
       ...metrics,
-      maximumReturnRate: positionMaximumReturnRate(item, credentialId.value, positionHistories.value, Number.isFinite(returnRatePeak) ? returnRatePeak : undefined),
+      maximumReturnRate: positionMaximumReturnRate(item, credentialId.value, positionHistories.value, returnRatePeak),
       ladderMaximumReturnRate: ladder.maximumReturnRate,
       highestStep: ladder.highestStep,
       confirmedProtectionStep: ladder.confirmedProtectionStep
@@ -1453,7 +1453,7 @@ function applyEvent(e: any) {
       for (const position of matchingPositions) {
         const rate = positionMetrics(position, e.price).returnRate;
         const key = `${credentialId.value}|${position.symbol.toUpperCase()}|${position.side.toUpperCase()}|${position.entryPrice}`;
-        if (rate !== undefined && rate > (returnRatePeaks.get(key) ?? Number.NEGATIVE_INFINITY)) {
+        if (rate !== undefined && (returnRatePeaks.has(key) ? compareDecimal(rate, returnRatePeaks.get(key)) === 1 : true)) {
           returnRatePeaks.set(key, rate);
           changed = true;
         }
