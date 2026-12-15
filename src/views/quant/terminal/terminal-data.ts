@@ -285,12 +285,12 @@ export function mergeAccountPosition(previous: PositionSnapshot | undefined, raw
         margin: ''
       };
   // ACCOUNT_UPDATE does not contain mark price, leverage or position initial margin. iw is isolated wallet.
-  if (numeric(raw.pa) !== undefined) {
+  if (compareDecimal(raw.pa, raw.pa) !== undefined) {
     row.quantity = String(raw.pa);
     if (previous && row.quantity !== previous.quantity) row.margin = '';
   }
-  if (numeric(raw.ep) !== undefined) row.entryPrice = String(raw.ep);
-  if (numeric(raw.up) !== undefined) row.unrealizedPnl = String(raw.up);
+  if (compareDecimal(raw.ep, raw.ep) !== undefined) row.entryPrice = String(raw.ep);
+  if (compareDecimal(raw.up, raw.up) !== undefined) row.unrealizedPnl = String(raw.up);
   return row;
 }
 
