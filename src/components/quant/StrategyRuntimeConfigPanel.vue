@@ -56,6 +56,14 @@
       </el-col>
     </el-row>
     <el-divider content-position="left">交易对覆盖配置</el-divider>
+    <el-alert
+      title="交易对将在保存时执行服务端准入校验"
+      description="后端会逐一核验每个启用账户对应环境中的交易对、最大杠杆、资金快照和策略实际开仓数量；任一账户不通过，整批交易对配置均不会保存。"
+      type="info"
+      :closable="false"
+      show-icon
+      class="symbol-admission-tip"
+    />
     <el-form-item label="交易对">
       <el-select
         :model-value="symbolIds"
@@ -191,6 +199,9 @@ const openParams = (row: unknown) => emit('open-params', row as StrategySymbolBi
 .symbol-config-table :deep(.el-input),
 .symbol-config-table :deep(.el-select) {
   width: 100%;
+}
+.symbol-admission-tip {
+  margin-bottom: 12px;
 }
 .symbol-option {
   display: flex;
