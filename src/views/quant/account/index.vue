@@ -182,7 +182,7 @@ import {
   syncTrades
 } from '@/api/quant';
 import { useDict } from '@/utils/dict';
-import { addDecimal, compareDecimal, displayDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';
+import { compareDecimal, displayDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';
 import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/price-format';
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
