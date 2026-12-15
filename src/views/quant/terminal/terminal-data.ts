@@ -161,7 +161,7 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
     notional: notionalText,
     returnRate:
       pnlText !== undefined && compareDecimal(marginText, '0') === 1
-        ? numeric(multiplyDecimal(divideDecimal(pnlText, marginText), '100'))
+        ? multiplyDecimal(divideDecimal(pnlText, marginText), '100')
         : undefined
   };
 }
@@ -210,8 +210,8 @@ export function positionMaximumReturnRate(
   position: PositionSnapshot,
   credentialId: string | number | undefined,
   histories: readonly StrategyPositionStateVO[],
-  currentReturnRate?: number
-): number | undefined {
+  currentReturnRate?: string
+): string | undefined {
   const quantitySign = compareDecimal(position.quantity, '0');
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
@@ -227,12 +227,12 @@ export function positionMaximumReturnRate(
       item.direction?.toUpperCase() === direction &&
       matchesPositionEntryPrice(position.entryPrice, item.entryPrice)
   );
-  const rates = matching.flatMap(item => {
-    const rate = numeric(item.maximumReturnRate);
-    return rate === undefined || !Number.isFinite(rate) ? [] : [rate];
-  });
-  if (currentReturnRate !== undefined && Number.isFinite(currentReturnRate)) rates.push(currentReturnRate);
-  return rates.length ? Math.max(0, ...rates) : undefined;
+  const rates = matching
+    .map(item => item.maximumReturnRate)
+    .filter((rate): rate is string => compareDecimal(rate, rate) !== undefined);
+  if (compareDecimal(currentReturnRate, currentReturnRate) !== undefined) rates.push(currentReturnRate!);
+  if (!rates.length) return undefined;
+  return rates.reduce((peak, rate) => (compareDecimal(rate, peak)! > 0 ? rate : peak), '0');
 }
 
 /**
@@ -243,7 +243,7 @@ export function positionLadderMetrics(
   position: PositionSnapshot,
   credentialId: string | number | undefined,
   histories: readonly StrategyPositionStateVO[]
-): { maximumReturnRate?: number; highestStep?: number; confirmedProtectionStep?: number } {
+): { maximumReturnRate?: string; highestStep?: number; confirmedProtectionStep?: number } {
   const quantitySign = compareDecimal(position.quantity, '0');
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
@@ -265,7 +265,9 @@ export function positionLadderMetrics(
   const state = matching.toSorted((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''))).at(-1);
   if (!state) return {};
 
-  const maximumReturnRate = numeric(state.ladderMaximumReturnRate);
+  const maximumReturnRate = compareDecimal(state.ladderMaximumReturnRate, state.ladderMaximumReturnRate) === undefined
+    ? undefined
+    : state.ladderMaximumReturnRate;
   const highestStep = numeric(state.highestStep);
   const confirmedProtectionStep = numeric(state.confirmedProtectionStep);
   return {
