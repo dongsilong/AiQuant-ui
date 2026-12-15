@@ -335,6 +335,7 @@ import {
   listStrategySymbols,
   replaceStrategyAccounts,
   replaceStrategySymbols,
+  validateStrategySymbols,
   preflightStrategy,
   listStrategyUsers,
   replaceStrategyUsers
@@ -553,11 +554,10 @@ const searchSymbols = async (keyword: string) => {
   for (const item of response.data?.rows || []) known.set(String(item.id), item);
   symbols.value = [...known.values()];
 };
-const syncSymbolRows = (value: unknown) => {
+const syncSymbolRows = async (value: unknown) => {
   const ids = Array.isArray(value) ? (value as Array<number | string>) : [];
-  selectedSymbolIds.value = [...ids];
   const old = new Map(symbolRows.value.map(item => [String(item.symbolId), item]));
-  symbolRows.value = ids.map(
+  const nextRows = ids.map(
     symbolId =>
       old.get(String(symbolId)) || {
         symbolId,
@@ -570,10 +570,20 @@ const syncSymbolRows = (value: unknown) => {
         status: '0'
       }
   );
+  const added = ids.some(symbolId => !old.has(String(symbolId)));
+  if (form.id && added) {
+    try {
+      await validateStrategySymbols(form.id, credentialIds.value, nextRows);
+    } catch {
+      return;
+    }
+  }
+  selectedSymbolIds.value = [...ids];
+  symbolRows.value = nextRows;
 };
 const removeSymbolRow = (id: number | string) => {
-  selectedSymbolIds.value = selectedSymbolIds.value.filter(item => String(item) !== String(id));
-  syncSymbolRows(selectedSymbolIds.value);
+  const nextIds = selectedSymbolIds.value.filter(item => String(item) !== String(id));
+  void syncSymbolRows(nextIds);
 };
 const openParams = (row: unknown) => {
   const typedRow = row as StrategySymbolBinding;
