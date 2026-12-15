@@ -280,6 +280,11 @@ describe('terminal account data', () => {
     expect(aggregateSnapshotPositionPnl([{ ...position, unrealizedPnl: '' }])).toBeUndefined();
     expect(aggregateSnapshotPositionPnl([{ ...position, quantity: '' }])).toBeUndefined();
   });
+  it('sums snapshot PnL without losing decimal precision', () => {
+    const first = { ...position, quantity: '1', unrealizedPnl: '0.100000000000000001' };
+    const second = { ...position, symbol: 'ETHUSDT', quantity: '1', unrealizedPnl: '0.200000000000000002' };
+    expect(aggregateSnapshotPositionPnl([first, second])).toBe('0.300000000000000003');
+  });
   it('sums PnL from fresh marks across all open positions', () => {
     const second = { ...position, symbol: 'ETHUSDT', side: 'SHORT', quantity: '-2', entryPrice: '100', markPrice: '99' };
     const marks = new Map([
@@ -294,6 +299,15 @@ describe('terminal account data', () => {
     for (const price of ['0', '-1', 'invalid']) {
       expect(aggregateLivePositionPnl([position], new Map([['PUMPUSDT', { price, receivedAt: 10000 }]]), 10000)).toBeUndefined();
     }
+  });
+  it('sums live mark PnL without losing sub-cent precision', () => {
+    const first = { ...position, quantity: '1', entryPrice: '1', markPrice: '1' };
+    const second = { ...position, symbol: 'ETHUSDT', quantity: '1', entryPrice: '1', markPrice: '1' };
+    const marks = new Map([
+      ['PUMPUSDT', { price: '1.000000000000000001', receivedAt: 10000 }],
+      ['ETHUSDT', { price: '1.000000000000000002', receivedAt: 10000 }]
+    ]);
+    expect(aggregateLivePositionPnl([first, second], marks, 10000)).toBe('0.000000000000000003');
   });
   it('returns zero only for a verified empty position list', () => {
     expect(aggregateLivePositionPnl([], new Map(), 10000)).toBe('0');
