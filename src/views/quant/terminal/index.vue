@@ -1118,10 +1118,11 @@ function clearDeferredPositionRetry() {
 }
 
 const mergeDecimalPeak = (previous: string | undefined, incoming: string | undefined, lowest = false) => {
-  if (previous === undefined || previous === '') return incoming;
-  if (incoming === undefined || incoming === '') return previous;
-  const comparison = compareDecimal(previous, incoming);
-  if (comparison === undefined) return incoming;
+  const previousValid = compareDecimal(previous, previous) !== undefined;
+  const incomingValid = compareDecimal(incoming, incoming) !== undefined;
+  if (!previousValid) return incomingValid ? incoming : undefined;
+  if (!incomingValid) return previous;
+  const comparison = compareDecimal(previous, incoming)!;
   return (lowest ? comparison <= 0 : comparison >= 0) ? previous : incoming;
 };
 
