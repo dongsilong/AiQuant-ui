@@ -141,7 +141,6 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
       ? divideDecimal(notionalText, String(item.leverage))
       : item.margin;
   const pnl = pnlText === undefined ? undefined : numeric(pnlText);
-  const margin = numeric(marginText);
   return {
     ...item,
     markPrice: validMark,
