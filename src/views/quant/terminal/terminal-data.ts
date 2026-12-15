@@ -6,7 +6,7 @@ import type {
   TradeRecord
 } from '@/api/quant/types';
 
-type RawFields = Record<string, unknown>;
+import { addDecimal, compareDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';\n\ntype RawFields = Record<string, unknown>;
 
 /** Calculate bounded retry delay for account SSE reconnects. */
 export function accountStreamRetryDelay(retryCount: number, leaseNotOwned = false): number {
@@ -126,17 +126,17 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
       ? (quantity < 0 || item.side === 'SHORT' ? entry - validMark : validMark - entry) * Math.abs(quantity)
       : undefined;
   const pnl = freshMark && freshMark > 0 ? calculated : (numeric(item.unrealizedPnl) ?? calculated);
-  const notional = validMark !== undefined && quantity !== undefined ? Math.abs(quantity * validMark) : undefined;
+  const notionalText = validMark !== undefined && quantity !== undefined\n    ? multiplyDecimal(String(Math.abs(quantity)), String(validMark))\n    : undefined;\n  const notional = notionalText === undefined ? undefined : numeric(notionalText);
   const margin =
     freshMark && freshMark > 0 && item.leverage && item.leverage > 0 && notional !== undefined
-      ? notional / item.leverage
+      ? numeric(divideDecimal(notionalText, String(item.leverage)))
       : numeric(item.margin);
   return {
     ...item,
     markPrice: validMark,
     unrealizedPnl: pnl,
     notional,
-    returnRate: margin !== undefined && margin > 0 && pnl !== undefined ? (pnl / margin) * 100 : undefined
+    returnRate: margin !== undefined && margin > 0 && pnl !== undefined\n      ? numeric(multiplyDecimal(divideDecimal(String(pnl), String(margin)), '100'))\n      : undefined
   };
 }
 
@@ -369,7 +369,7 @@ export function mergePositionSnapshots(
   const rows = new Map(snapshot.map(row => [positionSnapshotKey(row.symbol, row.side), row]));
   for (const [key, change] of changes) {
     if (change.revision <= snapshotRevision) continue;
-    if (!change.row || Number(change.row.quantity) === 0) {
+    if (!change.row || compareDecimal(change.row.quantity, '0') === 0) {
       rows.delete(key);
       continue;
     }
@@ -410,7 +410,7 @@ export function liveTradePage(rows: TradeRecord[], trade: TradeRecord, page: num
 }
 
 export function protectionPrices(position: PositionSnapshot, orders: ProtectionOrderSnapshot[]) {
-  const closingSide = position.side === 'SHORT' || Number(position.quantity) < 0 ? 'BUY' : 'SELL';
+  const closingSide = position.side === 'SHORT' || compareDecimal(position.quantity, '0') === -1 ? 'BUY' : 'SELL';
   const matching = orders.filter(
     order =>
       order.symbol === position.symbol &&
@@ -418,7 +418,7 @@ export function protectionPrices(position: PositionSnapshot, orders: ProtectionO
       order.side === closingSide &&
       ['NEW', 'WORKING', 'ACCEPTED'].includes(order.status) &&
       (position.side !== 'BOTH' || order.reduceOnly === true || order.closePosition === true) &&
-      Number(order.triggerPrice) > 0
+      compareDecimal(order.triggerPrice, '0') === 1
   );
   const prices = (types: string[]) => [
     ...new Set(matching.filter(order => types.includes(order.type)).map(order => order.triggerPrice))
@@ -433,7 +433,7 @@ export function protectionPriceLines(
 ): Array<{ value: number; kind: 'takeProfit' | 'stopLoss' }> {
   const lines = new Map<string, { value: number; kind: 'takeProfit' | 'stopLoss' }>();
   for (const position of positions) {
-    if (position.symbol.toUpperCase() !== symbol.toUpperCase() || Number(position.quantity) === 0) continue;
+    if (position.symbol.toUpperCase() !== symbol.toUpperCase() || compareDecimal(position.quantity, '0') === 0) continue;
     const prices = protectionPrices(position, orders);
     for (const [kind, values] of Object.entries(prices) as Array<['takeProfit' | 'stopLoss', string[]]>) {
       for (const rawValue of values) {
