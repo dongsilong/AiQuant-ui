@@ -309,7 +309,13 @@ const openClose = (row: PositionSnapshot) => {
 };
 
 const submitClose = async () => {
-  if (!credentialId.value || compareDecimal(closeForm.quantity, '0') !== 1 || compareDecimal(closeForm.quantity, closeForm.maxQuantity) === 1) return;
+  if (
+    !credentialId.value ||
+    compareDecimal(closeForm.quantity, '0') !== 1 ||
+    compareDecimal(closeForm.maxQuantity, '0') !== 1 ||
+    compareDecimal(closeForm.quantity, closeForm.maxQuantity) === undefined ||
+    compareDecimal(closeForm.quantity, closeForm.maxQuantity) === 1
+  ) return;
   closeLoading.value = true;
   try {
     await closePosition({
