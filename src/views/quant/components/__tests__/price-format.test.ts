@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { addDecimal, compareDecimal, divideDecimal, multiplyDecimal } from '../ledger-display';
 import { cacheQuantSymbolQuantityPrecision, cacheQuantSymbolTickSize, formatPriceByTickSize, formatQuantPrice, formatQuantTablePrice, formatQuantQuantity } from '../price-format';
 
 describe('formatPriceByTickSize', () => {
@@ -48,5 +49,18 @@ describe('formatQuantTablePrice', () => {
     cacheQuantSymbolQuantityPrecision('TESTUSDT', 4);
     expect(formatQuantQuantity('TESTUSDT', '23.0546822307066408')).toBe('23.0547');
     expect(formatQuantQuantity('UNKNOWNUSDT', '23.0546822307066408')).toBe('23.05468223');
+  });
+});
+
+describe('exact decimal arithmetic', () => {
+  it('compares and multiplies large high-precision values without IEEE-754 loss', () => {
+    expect(compareDecimal('9007199254740993.00000001', '9007199254740993')).toBe(1);
+    expect(multiplyDecimal('123456789012345678.001', '0.00000001')).toBe('1234567890.12345678001');
+  });
+
+  it('adds decimal amounts and divides without binary floating-point arithmetic', () => {
+    expect(addDecimal('0.1', '0.2')).toBe('0.3');
+    expect(divideDecimal('1', '8')).toBe('0.125');
+    expect(divideDecimal('1', '0')).toBeUndefined();
   });
 });
