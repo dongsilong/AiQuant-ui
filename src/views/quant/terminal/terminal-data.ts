@@ -135,7 +135,7 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
   const liveMarkText = liveMark === undefined ? undefined : String(liveMark);
   const freshMark = liveMarkText !== undefined && compareDecimal(liveMarkText, '0') === 1;
   const markText = freshMark ? liveMarkText : item.markPrice;
-  const validMark = compareDecimal(markText, '0') === 1 ? numeric(markText) : undefined;
+  const validMark = compareDecimal(markText, '0') === 1;
   const quantitySign = compareDecimal(item.quantity, '0');
   const quantityText = item.quantity.startsWith('-') ? item.quantity.slice(1) : item.quantity;
   const short = item.side === 'SHORT' || quantitySign === -1;
@@ -143,7 +143,7 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
     ? addDecimal(item.entryPrice, `-${markText}`)
     : addDecimal(markText, `-${item.entryPrice}`);
   const calculatedText =
-    validMark !== undefined && compareDecimal(item.entryPrice, '0') === 1 && quantitySign !== undefined
+    validMark && compareDecimal(item.entryPrice, '0') === 1 && quantitySign !== undefined
       ? multiplyDecimal(priceDelta, quantityText)
       : undefined;
   const pnlText = freshMark ? calculatedText : (compareDecimal(item.unrealizedPnl, item.unrealizedPnl) === 0 ? item.unrealizedPnl : calculatedText);
@@ -154,12 +154,11 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
     freshMark && item.leverage && item.leverage > 0 && notionalText !== undefined
       ? divideDecimal(notionalText, String(item.leverage))
       : item.margin;
-  const pnl = pnlText === undefined ? undefined : numeric(pnlText);
   return {
     ...item,
-    markPrice: validMark,
-    unrealizedPnl: pnl,
-    notional: notionalText === undefined ? undefined : numeric(notionalText),
+    markPrice: markText,
+    unrealizedPnl: pnlText,
+    notional: notionalText,
     returnRate:
       pnlText !== undefined && compareDecimal(marginText, '0') === 1
         ? numeric(multiplyDecimal(divideDecimal(pnlText, marginText), '100'))
@@ -168,7 +167,7 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
 }
 
 /** Sum exchange-snapshot PnL as a display fallback when fresh mark samples are unavailable. */
-export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSnapshot>): number | undefined {
+export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSnapshot>): string | undefined {
   let total = '0';
   for (const position of positions) {
     const quantity = compareDecimal(position.quantity, '0');
@@ -177,7 +176,7 @@ export function aggregateSnapshotPositionPnl(positions: ReadonlyArray<PositionSn
     if (compareDecimal(position.unrealizedPnl, position.unrealizedPnl) === undefined) return undefined;
     total = addDecimal(total, position.unrealizedPnl)!;
   }
-  return numeric(total);
+  return total;
 }
 
 /** Sum unrealized PnL only when every open position has a fresh mark-price sample. */
@@ -186,7 +185,7 @@ export function aggregateLivePositionPnl(
   marks: ReadonlyMap<string, { price: string; receivedAt: number }>,
   now: number,
   maxAgeMs = 3000
-): number | undefined {
+): string | undefined {
   let total = '0';
   for (const position of positions) {
     const quantity = compareDecimal(position.quantity, '0');
@@ -203,7 +202,7 @@ export function aggregateLivePositionPnl(
     if (pnl === undefined) return undefined;
     total = addDecimal(total, pnl)!;
   }
-  return numeric(total);
+  return total;
 }
 
 /** Return the highest Binance-style return-rate sample for this position cycle. */
