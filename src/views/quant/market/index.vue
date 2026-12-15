@@ -278,7 +278,7 @@ const queryParams = reactive<SymbolQuery>({
   favorite: undefined
 });
 const formatDecimal = (value: string | number | undefined) => {
-  const formatted = displayDecimal(value, 16);
+  const formatted = displayDecimal(value);
   return formatted === '-' ? '—' : formatted;
 };
 /** 搜索按钮操作 */
