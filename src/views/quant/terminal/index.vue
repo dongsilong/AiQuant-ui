@@ -997,6 +997,7 @@ function renderIndicators() {
 
 function renderOverlays() {
   if (!chart.value) return;
+  // klinecharts overlay coordinates require number; conversions below are display-only and never feed trading validation.
   const currentPositions = positionRows.value.filter(item => item.symbol === symbol.value);
   const currentOrders = orders.value.filter(item => item.symbol === symbol.value && compareDecimal(item.price, '0') === 1);
   const lines = [
