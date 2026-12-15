@@ -59,10 +59,11 @@ import { closePosition, listCredential, listPositions } from '@/api/quant';
 import { useDict } from '@/utils/dict';
 import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/price-format';
 import modal from '@/plugins/modal';
+import { compareDecimal } from '../components/ledger-display';
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
 const positionDirection = (item: { side?: string; quantity?: string | number }) =>
-  item.side === 'BOTH' ? (Number(item.quantity) < 0 ? 'SHORT' : 'LONG') : item.side;
+  item.side === 'BOTH' ? (compareDecimal(item.quantity, '0') === -1 ? 'SHORT' : 'LONG') : item.side;
 const loading = ref(false);
 const credentials = ref<CredentialVO[]>([]);
 const rows = ref<PositionSnapshot[]>([]);
@@ -87,13 +88,18 @@ const load = async () => {
 };
 const close = async (row: PositionSnapshot) => {
   if (!credentialId.value) return;
+  const quantity = row.quantity.startsWith('-') ? row.quantity.slice(1) : row.quantity;
+  if (compareDecimal(quantity, '0') !== 1) {
+    modal.msgError('持仓数量无效，无法提交平仓请求');
+    return;
+  }
   await modal.confirm('确认提交该持仓的幂等平仓请求吗？');
   await closePosition({
     credentialId: credentialId.value,
     symbol: row.symbol,
-    side: row.side,
+    side: row.side === 'SHORT' || (row.side === 'BOTH' && compareDecimal(row.quantity, '0') === -1) ? 'BUY' : 'SELL',
     positionSide: row.side,
-    quantity: Number(row.quantity),
+    quantity,
     idempotencyKey: crypto.randomUUID()
   });
   await load();
