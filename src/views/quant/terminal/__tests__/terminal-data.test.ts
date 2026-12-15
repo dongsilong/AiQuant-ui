@@ -89,25 +89,25 @@ describe('position maximum return calculation', () => {
       positionMaximumReturnRate({ ...position, side: 'SHORT', quantity: '-100' }, 'account-1', [
         { ...history, direction: 'SHORT' }
       ])
-    ).toBe(12.5);
+    ).toBe('12.5');
   });
 
   it('never reports a maximum below the currently displayed return rate', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [history], 105)).toBe(105);
+    expect(positionMaximumReturnRate(position, 'account-1', [history], '105')).toBe('105');
   });
 
   it('uses current return rate as the maximum until a higher live sample arrives', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [], 10)).toBe(10);
+    expect(positionMaximumReturnRate(position, 'account-1', [], '10')).toBe('10');
   });
 
   it('does not derive the maximum from the strategy trade-price extrema', () => {
     expect(positionMaximumReturnRate(position, 'account-1', [
       { ...history, maximumReturnRate: undefined, highestPriceSinceEntry: '2.5' }
-    ], 7)).toBe(7);
+    ], '7')).toBe('7');
   });
 
   it('does not attach a previous position peak to a new entry at a different price', () => {
-    expect(positionMaximumReturnRate({ ...position, entryPrice: '2.5' }, 'account-1', [history], 4)).toBe(4);
+    expect(positionMaximumReturnRate({ ...position, entryPrice: '2.5' }, 'account-1', [history], '4')).toBe('4');
   });
 });
 
@@ -134,7 +134,7 @@ describe('kline slope ladder metrics', () => {
 
   it('uses the backend-computed contract-price peak ROI and returns both step states', () => {
     expect(positionLadderMetrics(position, 'account-1', [{ ...ladderHistory, ladderMaximumReturnRate: '100' }])).toEqual({
-      maximumReturnRate: 100,
+      maximumReturnRate: '100',
       highestStep: 2,
       confirmedProtectionStep: 1
     });
@@ -155,7 +155,7 @@ describe('kline slope ladder metrics', () => {
       ladderMaximumReturnRate: '123.456789'
     };
     expect(positionLadderMetrics(position, 'account-1', [event])).toEqual({
-      maximumReturnRate: 123.456789,
+      maximumReturnRate: '123.456789',
       highestStep: 2,
       confirmedProtectionStep: 1
     });
@@ -315,7 +315,7 @@ describe('terminal account data', () => {
   it('values a negative BOTH position as short', () => {
     const result = positionMetrics({ ...position, side: 'BOTH', quantity: '-100' }, '1.98');
     expect(result.unrealizedPnl).toBe('2');
-    expect(result.returnRate).toBeCloseTo((2 / 19.8) * 100);
+    expect(result.returnRate).toBe('10.101010101010101010101');
   });
   it('preserves snapshot fields absent from ACCOUNT_UPDATE and ignores isolated wallet', () => {
     const result = mergeAccountPosition(position, {
