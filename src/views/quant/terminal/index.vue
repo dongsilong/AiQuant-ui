@@ -1153,7 +1153,8 @@ function mergePositionHistories(rows: StrategyPositionStateVO[]) {
         : Number.isFinite(oldHighestStep) ? old.highestStep : item.highestStep,
       confirmedProtectionStep: Number.isFinite(oldConfirmedStep) && Number.isFinite(newConfirmedStep)
         ? Math.max(oldConfirmedStep, newConfirmedStep)
-        : Number.isFinite(oldConfirmedStep) ? old.confirmedProtectionStep : item.confirmedProtectionStep,      frozenLeverage: item.frozenLeverage ?? old.frozenLeverage
+        : Number.isFinite(oldConfirmedStep) ? old.confirmedProtectionStep : item.confirmedProtectionStep,
+      frozenLeverage: item.frozenLeverage ?? old.frozenLeverage
     };
   });
 }
