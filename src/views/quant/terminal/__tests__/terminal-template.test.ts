@@ -44,7 +44,7 @@ describe('terminal MA controls', () => {
     const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
     const template = compiledTemplate();
     expect(source).toContain('options: [5, 7, 15, 30, 60]');
-    expect(source).toContain('defaultPeriods: [5, 7, 15]');
+    expect(source).toContain('defaultPeriods: [5, 7, 30]');
     expect(source).toContain('calcParams: [...maPeriods.value]');
     expect(source).toContain('function toggleMaPeriod(value: number)');
     expect(template).toContain('el-dropdown');
@@ -126,7 +126,7 @@ describe('terminal indicator initialization configuration', () => {
   it('supports independent enabled flags for MA, EMA and BOLL', () => {
     const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
     expect(source).toContain('ma: {\n    enabled: true');
-    expect(source).toContain('ema: {\n    enabled: true');
+    expect(source).toContain('ema: {\n    enabled: false');
     expect(source).toContain('const maEnabled = ref(indicatorConfig.ma.enabled)');
     expect(source).toContain('const emaEnabled = ref(indicatorConfig.ema.enabled)');
     expect(source).toContain('maEnabled.value && maPeriods.value.length');
