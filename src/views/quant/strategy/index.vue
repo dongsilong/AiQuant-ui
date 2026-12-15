@@ -413,7 +413,7 @@ const strategyStatusType = (status: unknown) => {
 };
 const formatDecimal = (value: unknown) => displayDecimal(value);
 const validRatio = (value: unknown, minimum: string, maximum: string) => {
-  if (value === undefined || value === null || value === '') return true;
+  if (value === undefined || value === null || value === '') return false;
   const lower = compareDecimal(value, minimum);
   const upper = compareDecimal(value, maximum);
   return lower !== undefined && lower >= 0 && upper !== undefined && upper <= 0;
