@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDecimal, compareDecimal, divideDecimal, multiplyDecimal } from '../ledger-display';
+import { addDecimal, compareDecimal, divideDecimal, displayDecimal, multiplyDecimal } from '../ledger-display';
 import { cacheQuantSymbolQuantityPrecision, cacheQuantSymbolTickSize, formatPriceByTickSize, formatQuantPrice, formatQuantTablePrice, formatQuantQuantity } from '../price-format';
 
 describe('formatPriceByTickSize', () => {
@@ -62,5 +62,10 @@ describe('exact decimal arithmetic', () => {
     expect(addDecimal('0.1', '0.2')).toBe('0.3');
     expect(divideDecimal('1', '8')).toBe('0.125');
     expect(divideDecimal('1', '0')).toBeUndefined();
+  });
+
+  it('formats scientific notation without converting through Number', () => {
+    expect(displayDecimal('1.234567890123456789e-8')).toBe('0.00000001234567890123456789');
+    expect(displayDecimal('1.234567890123456789e-8', 16)).toBe('0.0000000123456789');
   });
 });
