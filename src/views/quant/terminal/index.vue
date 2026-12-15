@@ -145,11 +145,11 @@
                 <dt>可用余额</dt>
                 <dd>{{ formatFixed(account.availableBalance, 2) }}</dd>
                 <dt>未实现盈亏</dt>
-                <dd :class="{ 'fund-positive': currentUnrealizedPnl !== undefined && currentUnrealizedPnl > 0, 'fund-negative': currentUnrealizedPnl !== undefined && currentUnrealizedPnl < 0 }">
+                <dd :class="{ 'fund-positive': compareDecimal(currentUnrealizedPnl, '0') === 1, 'fund-negative': compareDecimal(currentUnrealizedPnl, '0') === -1 }">
                   {{ currentUnrealizedPnl === undefined ? '—' : formatFixed(currentUnrealizedPnl, 2) }}
                 </dd>
                 <dt>当日收益率<small v-if="dailyBaselineObservedAt" class="fund-baseline">({{ dailyBaselineObservedAt }})</small></dt>
-                <dd :class="{ 'fund-positive': dailyReturnRate !== undefined && dailyReturnRate > 0, 'fund-negative': dailyReturnRate !== undefined && dailyReturnRate < 0 }">
+                <dd :class="{ 'fund-positive': compareDecimal(dailyReturnRate, '0') === 1, 'fund-negative': compareDecimal(dailyReturnRate, '0') === -1 }">
                   {{ dailyReturnRate === undefined ? '—' : `${formatFixed(dailyReturnRate, 2)}%` }}
                 </dd>
               </dl>
@@ -489,6 +489,7 @@ import { getToken, removeToken } from '@/utils/auth';
 import { useDict } from '@/utils/dict';
 import { selectDictLabel } from '@/utils/ruoyi';
 import { cacheQuantSymbolTickSize, ensureQuantSymbolTickSizes, formatQuantPrice, priceScaleFromTickSize } from '../components/price-format';
+import { addDecimal, compareDecimal, displayDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';
 
 // Types
 import type {
@@ -716,17 +717,8 @@ async function refreshDailyBaseline(id: string | number, day: string, generation
     ) scheduleDailyBaselineRetry(id, day, generation);
   }
 }
-const format = (v: any) => {
-  if (v === undefined || v === null || v === '') return '-';
-  const text = String(v);
-  const normal = /e/i.test(text) ? Number(v).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : text;
-  return normal.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
-};
-const formatFixed = (v: any, digits: number) => {
-  if (v === undefined || v === null || v === '') return '-';
-  const number = Number(v);
-  return Number.isFinite(number) ? number.toFixed(digits) : format(v);
-};
+const format = (v: unknown) => displayDecimal(v);
+const formatFixed = (v: unknown, digits: number) => displayDecimal(v, digits);
 const idempotency = () => `terminal:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 const toChart = (rows: KlineSnapshot[]): KLineData[] =>
   rows.map(x => ({ timestamp: new Date(x.openTime).getTime(), open: +x.open, high: +x.high, low: +x.low, close: +x.close, volume: +x.volume }));
@@ -748,7 +740,7 @@ const freshUnrealizedPnl = computed(() =>
     ? aggregateLivePositionPnl(positions.value, positionMarketMarks.value, now.value)
     : undefined
 );
-const lastValidUnrealizedPnl = ref<number>();
+const lastValidUnrealizedPnl = ref<string>();
 watch(freshUnrealizedPnl, value => {
   if (value !== undefined) lastValidUnrealizedPnl.value = value;
 });
@@ -774,14 +766,16 @@ const unrealizedPnlStale = computed(() =>
   accountSnapshotAvailable.value && freshUnrealizedPnl.value === undefined && currentUnrealizedPnl.value !== undefined
 );
 const currentAccountEquity = computed(() => {
-  const walletBalance = Number(account.value?.walletBalance);
-  if (currentUnrealizedPnl.value === undefined || !Number.isFinite(walletBalance)) return undefined;
-  return walletBalance + currentUnrealizedPnl.value;
+  const walletBalance = account.value?.walletBalance;
+  if (walletBalance === undefined || currentUnrealizedPnl.value === undefined) return undefined;
+  return addDecimal(walletBalance, currentUnrealizedPnl.value);
 });
 const dailyReturnRate = computed(() => {
-  const baseline = Number(dailyAccountBaseline.value?.equity);
-  if (!Number.isFinite(baseline) || baseline <= 0 || currentAccountEquity.value === undefined) return undefined;
-  return ((currentAccountEquity.value - baseline) / baseline) * 100;
+  const baseline = dailyAccountBaseline.value?.equity;
+  if (compareDecimal(baseline, '0') !== 1 || currentAccountEquity.value === undefined) return undefined;
+  const change = addDecimal(currentAccountEquity.value, `-${baseline}`);
+  const ratio = change === undefined ? undefined : divideDecimal(change, baseline);
+  return ratio === undefined ? undefined : multiplyDecimal(ratio, '100');
 });
 const dailyBaselineObservedAt = computed(() => {
   const observedAt = dailyAccountBaseline.value?.observedAt;
@@ -850,14 +844,14 @@ const stepProtectionDisplay = (row: PositionSnapshot) => {
       String(order.positionSide).toUpperCase() === positionSide &&
       order.clientAlgoId.startsWith('QSTEP_') &&
       !['CANCELED', 'EXPIRED', 'REJECTED', 'FINISHED', 'FILLED'].includes(String(order.status).toUpperCase()) &&
-      Number(order.triggerPrice) > 0
+      compareDecimal(order.triggerPrice, '0') === 1
     )
     .map(order => order.triggerPrice);
   return prices.map(value => formatQuantPrice(row.symbol, value)).join('、') || '未挂载';
 };
 
 const directionCode = (item: { side?: string; quantity?: string | number }) => {
-  const short = item.side === 'SHORT' || (item.side === 'BOTH' && Number(item.quantity) < 0);
+  const short = item.side === 'SHORT' || (item.side === 'BOTH' && compareDecimal(item.quantity, '0') === -1);
   return short ? 'SHORT' : 'LONG';
 };
 const directionLabel = (item: { side?: string; quantity?: string | number }) => selectDictLabel(quant_position_direction.value, directionCode(item)) || '方向未知';
@@ -1679,19 +1673,19 @@ function applyRawAccountEvent(rawJson: string | undefined) {
       if (usdt && account.value && usdt.wb !== undefined) account.value.walletBalance = String(usdt.wb);
       let positionChanged = false;
       for (const item of Array.isArray(raw.a.P) ? raw.a.P : []) {
-        if (!item.s || item.pa === undefined || !Number.isFinite(Number(item.pa))) continue;
+        if (!item.s || compareDecimal(item.pa, item.pa) === undefined) continue;
         const index = positions.value.findIndex(p => p.symbol === item.s && (p.side || 'BOTH') === (item.ps || 'BOTH'));
         const previous = positions.value[index];
         const row = mergeAccountPosition(previous, item);
         positionChanged ||= !previous || row.quantity !== previous.quantity || row.entryPrice !== previous.entryPrice;
         const positionKey = positionSnapshotKey(row.symbol, row.side);
-        if (Number(row.quantity) === 0) {
+        if (compareDecimal(row.quantity, '0') === 0) {
           if (index >= 0) positions.value.splice(index, 1);
           clearPositionReturnRatePeak(row.symbol, row.side);
           positionEventChanges.set(positionKey, { revision: eventPositionRevision });
         } else if (index >= 0) positions.value[index] = row;
         else positions.value.push(row);
-        if (Number(row.quantity) !== 0) positionEventChanges.set(positionKey, { revision: eventPositionRevision, row });
+        if (compareDecimal(row.quantity, '0') !== 0) positionEventChanges.set(positionKey, { revision: eventPositionRevision, row });
       }
       if (positionChanged || usdt) scheduleAccountHydration(eventPositionRevision - 1);
     }
@@ -2500,7 +2494,7 @@ async function waitForPositionClosed(positionSymbol: string) {
       );
       renderOverlays();
       const remaining = positions.value.some(
-        item => item.symbol.toUpperCase() === positionSymbol.toUpperCase() && Math.abs(Number(item.quantity)) > 0
+        item => item.symbol.toUpperCase() === positionSymbol.toUpperCase() && compareDecimal(item.quantity, '0') !== 0
       );
       if (!remaining) return;
     } catch {
