@@ -81,7 +81,7 @@ describe('position maximum return calculation', () => {
   };
 
   it('uses the persisted peak from Binance-style return-rate samples instead of reconstructing it from trade-price extrema', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [history])).toBe(12.5);
+    expect(positionMaximumReturnRate(position, 'account-1', [history])).toBe('12.5');
   });
 
   it('uses the persisted return-rate peak for a short position', () => {
