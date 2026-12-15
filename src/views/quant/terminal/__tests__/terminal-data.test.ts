@@ -225,6 +225,17 @@ describe('Binance 64-bit ID precision', () => {
     expect(order.aid).toBe('9007199254740997');
     expect(updateOrders([], { ...order, q: '1', z: '0', p: '1' })[0]?.orderId).toBe('9007199254740993');
   });
+  it('preserves Binance decimal JSON tokens before parsing account and order events', () => {
+    const raw = parseBinanceAccountEvent(
+      '{"e":"ACCOUNT_UPDATE","a":{"P":[{"s":"BTCUSDT","pa":-0.000000000000000000123456789,"ep":9007199254740993.123456789,"up":0.0000000000000000000000001,"iw":12.340000000000000001}]}}'
+    );
+    const position = (raw.a?.P || [])[0]!;
+    expect(position.pa).toBe('-0.000000000000000000123456789');
+    expect(position.ep).toBe('9007199254740993.123456789');
+    expect(position.up).toBe('0.0000000000000000000000001');
+    expect(position.iw).toBe('12.340000000000000001');
+  });
+
   it('fails closed on unsafe JavaScript numeric IDs that are already rounded', () => {
     expect(exactIntegerId(Number('9007199254740993'))).toBeUndefined();
     expect(exactIntegerId('9007199254740993')).toBe('9007199254740993');
