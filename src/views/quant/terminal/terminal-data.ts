@@ -126,7 +126,7 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
       ? (quantity < 0 || item.side === 'SHORT' ? entry - validMark : validMark - entry) * Math.abs(quantity)
       : undefined;
   const pnl = freshMark && freshMark > 0 ? calculated : (numeric(item.unrealizedPnl) ?? calculated);
-  const notionalText = validMark !== undefined && quantity !== undefined\n    ? multiplyDecimal(String(Math.abs(quantity)), String(validMark))\n    : undefined;\n  const notional = notionalText === undefined ? undefined : numeric(notionalText);
+  const notionalText = validMark !== undefined && quantity !== undefined\n    ? multiplyDecimal(quantityText, markText)\n    : undefined;\n  const notional = notionalText === undefined ? undefined : numeric(notionalText);
   const margin =
     freshMark && freshMark > 0 && item.leverage && item.leverage > 0 && notional !== undefined
       ? numeric(divideDecimal(notionalText, String(item.leverage)))
