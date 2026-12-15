@@ -147,7 +147,7 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
       ? multiplyDecimal(priceDelta, quantityText)
       : undefined;
   const pnlText = freshMark ? calculatedText : (compareDecimal(item.unrealizedPnl, item.unrealizedPnl) === 0 ? item.unrealizedPnl : calculatedText);
-  const notionalText = validMark !== undefined && quantitySign !== undefined
+  const notionalText = validMark && quantitySign !== undefined
     ? multiplyDecimal(quantityText, markText)
     : undefined;
   const marginText =
