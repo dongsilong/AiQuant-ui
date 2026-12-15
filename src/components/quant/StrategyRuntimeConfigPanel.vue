@@ -183,10 +183,12 @@ const openParams = (row: unknown) => emit('open-params', row as StrategySymbolBi
 
 <style scoped lang="scss">
 .default-grid :deep(.el-input-number),
+.default-grid :deep(.el-input),
 .default-grid :deep(.el-select) {
   width: 100%;
 }
 .symbol-config-table :deep(.el-input-number),
+.symbol-config-table :deep(.el-input),
 .symbol-config-table :deep(.el-select) {
   width: 100%;
 }
