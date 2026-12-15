@@ -173,11 +173,6 @@ export const unbindStrategySymbol = (id: number | string, symbolId: number | str
   request({ url: '/quant/strategy/' + id + '/symbols/' + symbolId, method: 'delete' });
 export const replaceStrategySymbols = (id: number | string, items: StrategySymbolBinding[]) =>
   request({ url: '/quant/strategy/' + id + '/symbols', method: 'put', data: { items } });
-export const validateStrategySymbols = (
-  id: number | string,
-  credentialIds: Array<number | string>,
-  items: StrategySymbolBinding[]
-) => request({ url: `/quant/strategy/${id}/symbols/preflight`, method: 'post', data: { credentialIds, items } });
 export const listStrategyInstances = (query: StrategyInstanceQuery, signal?: AbortSignal): AxiosPromise<PageResult<StrategyInstanceVO>> =>
   request({ url: '/quant/strategy/instances', method: 'get', params: query, signal });
 export const listStrategyPositionStates = (
