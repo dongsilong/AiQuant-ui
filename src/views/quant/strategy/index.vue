@@ -342,6 +342,7 @@ import {
 import { listUser } from '@/api/system/user';
 import StrategyRuntimeConfigPanel from '@/components/quant/StrategyRuntimeConfigPanel.vue';
 import modal from '@/plugins/modal';
+import { compareDecimal, displayDecimal } from '../components/ledger-display';
 import { useDict } from '@/utils/dict';
 
 const { quant_position_direction } = toRefs<any>(useDict('quant_position_direction'));
@@ -410,14 +411,12 @@ const strategyStatusType = (status: unknown) => {
   if (value === '0' || value === 'STOPPED') return 'info';
   return 'warning';
 };
-const formatDecimal = (value: unknown) => {
-  if (value === null || value === undefined || value === '') return '-';
-  const text = String(value);
-  if (/e/i.test(text)) {
-    const number = Number(value);
-    if (Number.isFinite(number)) return number.toLocaleString('zh-CN', { useGrouping: false, maximumFractionDigits: 20 });
-  }
-  return text.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+const formatDecimal = (value: unknown) => displayDecimal(value);
+const validRatio = (value: unknown, minimum: string, maximum: string) => {
+  if (value === undefined || value === null || value === '') return true;
+  const lower = compareDecimal(value, minimum);
+  const upper = compareDecimal(value, maximum);
+  return lower !== undefined && lower >= 0 && upper !== undefined && upper <= 0;
 };
 const positionStatusLabel = (status: unknown) => {
   const value = String(status || '').toUpperCase();
@@ -512,8 +511,8 @@ const openAdd = () => {
     status: '0',
     maxOpenCount: 2,
     defaultInterval: '15m',
-    defaultOpenRatio: 0.1,
-    defaultStopLossRatio: 0.05,
+    defaultOpenRatio: '0.1',
+    defaultStopLossRatio: '0.05',
     defaultLeverage: 10,
     defaultMarginMode: 'ISOLATED'
   });
@@ -601,6 +600,18 @@ const submit = async () => {
   }
   const valid = await strategyFormRef.value?.validate().catch(() => false);
   if (!valid) return;
+  if (
+    !validRatio(form.defaultOpenRatio, '0.000001', '1') ||
+    !validRatio(form.defaultStopLossRatio, '0.000001', '0.999999') ||
+    symbolRows.value.some(
+      row =>
+        !validRatio(row.openRatio, '0.000001', '1') ||
+        !validRatio(row.stopLossRatio, '0.000001', '0.999999')
+    )
+  ) {
+    modal.msgError('开仓比例或止损比例超出允许范围');
+    return;
+  }
   if (form.id) await updateStrategy(form);
   else {
     const response = await addStrategy(form);
