@@ -105,8 +105,9 @@ type BinanceAccountEvent = {
 };
 
 export function parseBinanceAccountEvent(rawJson: string): BinanceAccountEvent {
-  const idPreserved = rawJson.replace(/("(?:i|t|aid)"\s*:\s*)(\d+)(?=\s*[,}])/g, '$1"$2"');
-  return JSON.parse(idPreserved) as BinanceAccountEvent;
+  const exactDecimals = rawJson.replace(/("(?:p|q|ap|sp|rp|n|l|L|z|Z|pa|ep|up|iw|cr|b|wb|cw)"\s*:\s*)(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?=\s*[,}])/g, '$1"$2"');
+  const exactNumbers = exactDecimals.replace(/("(?:i|t|aid)"\s*:\s*)(\d+)(?=\s*[,}])/g, '$1"$2"');
+  return JSON.parse(exactNumbers) as BinanceAccountEvent;
 }
 
 /** Preserve the exact exchange decimal quantity when submitting a close command. */
@@ -199,12 +200,12 @@ export function positionMaximumReturnRate(
   histories: readonly StrategyPositionStateVO[],
   currentReturnRate?: number
 ): number | undefined {
-  const quantity = numeric(position.quantity);
+  const quantitySign = compareDecimal(position.quantity, '0');
   const positionEntry = numeric(position.entryPrice);
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
       ? position.side
-      : quantity !== undefined && quantity < 0
+      : quantitySign === -1
         ? 'SHORT'
         : 'LONG';
   const entryTolerance = positionEntry === undefined ? undefined : Math.max(positionEntry * 0.000001, 0.00000001);
@@ -235,12 +236,12 @@ export function positionLadderMetrics(
   credentialId: string | number | undefined,
   histories: readonly StrategyPositionStateVO[]
 ): { maximumReturnRate?: number; highestStep?: number; confirmedProtectionStep?: number } {
-  const quantity = numeric(position.quantity);
+  const quantitySign = compareDecimal(position.quantity, '0');
   const positionEntry = numeric(position.entryPrice);
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
       ? position.side
-      : quantity !== undefined && quantity < 0
+      : quantitySign === -1
         ? 'SHORT'
         : 'LONG';
   const entryTolerance = positionEntry === undefined ? undefined : Math.max(positionEntry * 0.000001, 0.00000001);
@@ -252,8 +253,7 @@ export function positionLadderMetrics(
       item.direction?.toUpperCase() === direction &&
       item.pluginCode?.toLowerCase() === 'kline_slope_rate' &&
       item.status?.toUpperCase() !== 'CLOSED' &&
-      numeric(item.positionQty ?? item.initialPositionQty) !== undefined &&
-      numeric(item.positionQty ?? item.initialPositionQty)! > 0 &&
+      compareDecimal(item.positionQty ?? item.initialPositionQty, '0') === 1 &&
       entryTolerance !== undefined &&
       numeric(item.entryPrice) !== undefined &&
       Math.abs(numeric(item.entryPrice)! - positionEntry!) <= entryTolerance
@@ -323,8 +323,8 @@ export function accountTrade(
   credentialId: string | number,
   formatTime: (time: number) => string
 ): TradeRecord | undefined {
-  const quantity = numeric(raw.l),
-    price = numeric(raw.L),
+  const quantity = compareDecimal(raw.l, '0'),
+    price = compareDecimal(raw.L, '0'),
     tradeId = exactIntegerId(raw.t),
     orderId = exactIntegerId(raw.i),
     time = numeric(raw.T);
@@ -332,10 +332,8 @@ export function accountTrade(
     raw.x !== 'TRADE' ||
     !raw.s ||
     !raw.S ||
-    quantity === undefined ||
-    quantity <= 0 ||
-    price === undefined ||
-    price <= 0 ||
+    quantity !== 1 ||
+    price !== 1 ||
     tradeId === undefined ||
     orderId === undefined ||
     time === undefined
