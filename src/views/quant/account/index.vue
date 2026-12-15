@@ -157,13 +157,7 @@
           <dict-tag :options="quant_position_direction" :value="closeForm.direction" />
         </el-form-item>
         <el-form-item label="平仓数量">
-          <el-input-number
-            v-model="closeForm.quantity"
-            :max="closeForm.maxQuantity"
-            :min="0"
-            :precision="12"
-            controls-position="right"
-          />
+          <el-input v-model="closeForm.quantity" inputmode="decimal" placeholder="请输入平仓数量" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -217,23 +211,15 @@ const closeDialogVisible = ref(false);
 const closeLoading = ref(false);
 const closeForm = reactive({ symbol: '', positionSide: '', direction: '', side: '', quantity: '', maxQuantity: '' });
 
-const formatDecimal = (value: string | number | undefined) => {
-  if (value === undefined || value === null || value === '') return '-';
-  const text = String(value);
-  return text.includes('E') || text.includes('e')
-    ? Number(text).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })
-    : text.replace(/\.0+$/, '').replace(/(\.[0-9]*?)0+$/, '$1');
-};
+const formatDecimal = (value: string | number | undefined) => displayDecimal(value);
 
-const formatAmount = (quantity: string | number, price: string | number) => {
-  const amount = Number(quantity) * Number(price);
-  return Number.isFinite(amount) ? formatDecimal(amount) : '-';
-};
+const formatAmount = (quantity: string | number, price: string | number) =>
+  formatDecimal(multiplyDecimal(quantity, price));
 
 const formatRoi = (pnl: string | number, margin: string | number) => {
-  const denominator = Number(margin);
-  if (!Number.isFinite(denominator) || denominator === 0) return '-';
-  return `${formatDecimal((Number(pnl) / denominator) * 100)}%`;
+  const comparison = compareDecimal(margin, '0');
+  if (comparison === undefined || comparison === 0) return '-';
+  return `${formatDecimal(multiplyDecimal(divideDecimal(pnl, margin), '100'))}%`;
 };
 
 const summaryItems = computed(() => [
