@@ -1117,6 +1117,14 @@ function clearDeferredPositionRetry() {
   positionDeferredRetryCount = 0;
 }
 
+const mergeDecimalPeak = (previous: string | undefined, incoming: string | undefined, lowest = false) => {
+  if (previous === undefined || previous === '') return incoming;
+  if (incoming === undefined || incoming === '') return previous;
+  const comparison = compareDecimal(previous, incoming);
+  if (comparison === undefined) return incoming;
+  return (lowest ? comparison <= 0 : comparison >= 0) ? previous : incoming;
+};
+
 function mergePositionHistories(rows: StrategyPositionStateVO[]) {
   const previous = new Map(
     positionHistories.value.map(item => [
@@ -1129,34 +1137,21 @@ function mergePositionHistories(rows: StrategyPositionStateVO[]) {
     if (!old) return item;
     const short = String(item.direction || old.direction).toUpperCase() === 'SHORT';
     const field = short ? 'lowestPriceSinceEntry' : 'highestPriceSinceEntry';
-    const oldPeak = Number(old[field]);
-    const newPeak = Number(item[field]);
-    const oldReturnPeak = Number(old.maximumReturnRate);
-    const newReturnPeak = Number(item.maximumReturnRate);
     const oldHighestStep = Number(old.highestStep);
     const newHighestStep = Number(item.highestStep);
     const oldConfirmedStep = Number(old.confirmedProtectionStep);
     const newConfirmedStep = Number(item.confirmedProtectionStep);
-    const oldLadderPeak = old.ladderMaximumReturnRate == null || old.ladderMaximumReturnRate === '' ? undefined : Number(old.ladderMaximumReturnRate);
-    const newLadderPeak = item.ladderMaximumReturnRate == null || item.ladderMaximumReturnRate === '' ? undefined : Number(item.ladderMaximumReturnRate);
     return {
       ...item,
-      [field]: Number.isFinite(oldPeak) && Number.isFinite(newPeak)
-        ? short ? Math.min(oldPeak, newPeak) : Math.max(oldPeak, newPeak)
-        : Number.isFinite(oldPeak) ? old[field] : item[field],
-      maximumReturnRate: Number.isFinite(oldReturnPeak) && Number.isFinite(newReturnPeak)
-        ? Math.max(oldReturnPeak, newReturnPeak)
-        : Number.isFinite(oldReturnPeak) ? old.maximumReturnRate : item.maximumReturnRate,
-      ladderMaximumReturnRate: Number.isFinite(oldLadderPeak) && Number.isFinite(newLadderPeak)
-        ? Math.max(oldLadderPeak, newLadderPeak)
-        : Number.isFinite(oldLadderPeak) ? old.ladderMaximumReturnRate : item.ladderMaximumReturnRate,
+      [field]: mergeDecimalPeak(old[field], item[field], short),
+      maximumReturnRate: mergeDecimalPeak(old.maximumReturnRate, item.maximumReturnRate),
+      ladderMaximumReturnRate: mergeDecimalPeak(old.ladderMaximumReturnRate, item.ladderMaximumReturnRate),
       highestStep: Number.isFinite(oldHighestStep) && Number.isFinite(newHighestStep)
         ? Math.max(oldHighestStep, newHighestStep)
         : Number.isFinite(oldHighestStep) ? old.highestStep : item.highestStep,
       confirmedProtectionStep: Number.isFinite(oldConfirmedStep) && Number.isFinite(newConfirmedStep)
         ? Math.max(oldConfirmedStep, newConfirmedStep)
-        : Number.isFinite(oldConfirmedStep) ? old.confirmedProtectionStep : item.confirmedProtectionStep,
-      frozenLeverage: item.frozenLeverage ?? old.frozenLeverage
+        : Number.isFinite(oldConfirmedStep) ? old.confirmedProtectionStep : item.confirmedProtectionStep,      frozenLeverage: item.frozenLeverage ?? old.frozenLeverage
     };
   });
 }
@@ -1176,22 +1171,10 @@ function applyPositionPerformanceEvent(event: any) {
   if (old?.updatedAt && event.updatedAt && String(old.updatedAt) > String(event.updatedAt)) return;
   const short = String(event.direction || old?.direction).toUpperCase() === 'SHORT';
   const field = short ? 'lowestPriceSinceEntry' : 'highestPriceSinceEntry';
-  const oldPeak = Number(old?.[field]);
-  const incomingPeak = Number(event[field]);
-  const peak =
-    Number.isFinite(oldPeak) && Number.isFinite(incomingPeak)
-      ? short
-        ? Math.min(oldPeak, incomingPeak)
-        : Math.max(oldPeak, incomingPeak)
-      : event[field];
+  const peak = mergeDecimalPeak(old?.[field], event[field], short);
   const row: StrategyPositionStateVO = { ...(old || ({} as StrategyPositionStateVO)), ...event, [field]: peak };
-  const oldMaximumReturnRate = Number(old?.maximumReturnRate);
-  const eventMaximumReturnRate = Number(event.maximumReturnRate);
-  if (Number.isFinite(oldMaximumReturnRate) || Number.isFinite(eventMaximumReturnRate)) {
-    row.maximumReturnRate = Number.isFinite(oldMaximumReturnRate) && Number.isFinite(eventMaximumReturnRate)
-      ? Math.max(oldMaximumReturnRate, eventMaximumReturnRate)
-      : Number.isFinite(eventMaximumReturnRate) ? eventMaximumReturnRate : oldMaximumReturnRate;
-  }
+  const maximumReturnRate = mergeDecimalPeak(old?.maximumReturnRate, event.maximumReturnRate);
+  if (maximumReturnRate !== undefined) row.maximumReturnRate = maximumReturnRate;
   for (const field of ['highestStep', 'confirmedProtectionStep'] as const) {
     const oldStep = Number(old?.[field]);
     const incomingStep = Number(event[field]);
@@ -1201,13 +1184,8 @@ function applyPositionPerformanceEvent(event: any) {
         : Number.isFinite(incomingStep) ? incomingStep : oldStep;
     }
   }
-  const oldLadderPeak = old?.ladderMaximumReturnRate == null || old.ladderMaximumReturnRate === '' ? undefined : Number(old.ladderMaximumReturnRate);
-  const eventLadderPeak = event.ladderMaximumReturnRate == null || event.ladderMaximumReturnRate === '' ? undefined : Number(event.ladderMaximumReturnRate);
-  if (Number.isFinite(oldLadderPeak) || Number.isFinite(eventLadderPeak)) {
-    row.ladderMaximumReturnRate = Number.isFinite(oldLadderPeak) && Number.isFinite(eventLadderPeak)
-      ? Math.max(oldLadderPeak, eventLadderPeak)
-      : Number.isFinite(eventLadderPeak) ? eventLadderPeak : oldLadderPeak;
-  }
+  const ladderMaximumReturnRate = mergeDecimalPeak(old?.ladderMaximumReturnRate, event.ladderMaximumReturnRate);
+  if (ladderMaximumReturnRate !== undefined) row.ladderMaximumReturnRate = ladderMaximumReturnRate;
   row.frozenLeverage = event.frozenLeverage ?? old?.frozenLeverage;
   if (index >= 0) positionHistories.value.splice(index, 1, row);
   else positionHistories.value = [...positionHistories.value, row];
