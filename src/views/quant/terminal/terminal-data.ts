@@ -214,23 +214,19 @@ export function positionMaximumReturnRate(
   currentReturnRate?: number
 ): number | undefined {
   const quantitySign = compareDecimal(position.quantity, '0');
-  const positionEntry = numeric(position.entryPrice);
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
       ? position.side
       : quantitySign === -1
         ? 'SHORT'
         : 'LONG';
-  const entryTolerance = positionEntry === undefined ? undefined : Math.max(positionEntry * 0.000001, 0.00000001);
   const matching = histories.filter(
     item =>
       credentialId !== undefined &&
       String(item.credentialId) === String(credentialId) &&
       item.symbol?.toUpperCase() === position.symbol.toUpperCase() &&
       item.direction?.toUpperCase() === direction &&
-      entryTolerance !== undefined &&
-      numeric(item.entryPrice) !== undefined &&
-      Math.abs(numeric(item.entryPrice)! - positionEntry!) <= entryTolerance
+      matchesPositionEntryPrice(position.entryPrice, item.entryPrice)
   );
   const rates = matching.flatMap(item => {
     const rate = numeric(item.maximumReturnRate);
@@ -250,14 +246,12 @@ export function positionLadderMetrics(
   histories: readonly StrategyPositionStateVO[]
 ): { maximumReturnRate?: number; highestStep?: number; confirmedProtectionStep?: number } {
   const quantitySign = compareDecimal(position.quantity, '0');
-  const positionEntry = numeric(position.entryPrice);
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
       ? position.side
       : quantitySign === -1
         ? 'SHORT'
         : 'LONG';
-  const entryTolerance = positionEntry === undefined ? undefined : Math.max(positionEntry * 0.000001, 0.00000001);
   const matching = histories.filter(
     item =>
       credentialId !== undefined &&
@@ -267,9 +261,7 @@ export function positionLadderMetrics(
       item.pluginCode?.toLowerCase() === 'kline_slope_rate' &&
       item.status?.toUpperCase() !== 'CLOSED' &&
       compareDecimal(item.positionQty ?? item.initialPositionQty, '0') === 1 &&
-      entryTolerance !== undefined &&
-      numeric(item.entryPrice) !== undefined &&
-      Math.abs(numeric(item.entryPrice)! - positionEntry!) <= entryTolerance
+      matchesPositionEntryPrice(position.entryPrice, item.entryPrice)
   );
   const state = matching.toSorted((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''))).at(-1);
   if (!state) return {};
