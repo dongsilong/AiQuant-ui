@@ -156,7 +156,7 @@ export function positionMetrics(item: PositionSnapshot, liveMark?: number | stri
       : item.margin;
   return {
     ...item,
-    markPrice: markText,
+    markPrice: validMark ? markText : undefined,
     unrealizedPnl: pnlText,
     notional: notionalText,
     returnRate:
