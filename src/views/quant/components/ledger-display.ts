@@ -110,6 +110,70 @@ export const displayDecimal = (value: unknown, maximumFractionDigits?: number): 
 };
 
 
+type DecimalParts = { coefficient: bigint; scale: number };
+
+const decimalParts = (value: unknown): DecimalParts | undefined => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const match = String(value).trim().match(/^([+-]?)(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$/);
+  if (!match) return undefined;
+  const [, sign, integer, fraction = '', exponentText = '0'] = match;
+  const exponent = Number(exponentText);
+  const scale = fraction.length - exponent;
+  if (!Number.isSafeInteger(scale) || Math.abs(scale) > 1000) return undefined;
+  const digits = BigInt((integer + fraction).replace(/^0+(?=\\d)/, '') || '0');
+  return { coefficient: (sign === '-' ? -digits : digits) * (scale < 0 ? 10n ** BigInt(-scale) : 1n), scale: Math.max(0, scale) };
+};
+
+const normalizedDecimal = (coefficient: bigint, scale: number): string => {
+  while (scale > 0 && coefficient % 10n === 0n) {
+    coefficient /= 10n;
+    scale -= 1;
+  }
+  const negative = coefficient < 0n;
+  const digits = (negative ? -coefficient : coefficient).toString().padStart(scale + 1, '0');
+  const result = scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+  return `${negative && coefficient !== 0n ? '-' : ''}${result}`;
+};
+
+export const compareDecimal = (left: unknown, right: unknown): number | undefined => {
+  const a = decimalParts(left), b = decimalParts(right);
+  if (!a || !b) return undefined;
+  const scale = Math.max(a.scale, b.scale);
+  const x = a.coefficient * 10n ** BigInt(scale - a.scale);
+  const y = b.coefficient * 10n ** BigInt(scale - b.scale);
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
+export const multiplyDecimal = (left: unknown, right: unknown): string | undefined => {
+  const a = decimalParts(left), b = decimalParts(right);
+  return a && b ? normalizedDecimal(a.coefficient * b.coefficient, a.scale + b.scale) : undefined;
+};
+
+export const addDecimal = (left: unknown, right: unknown): string | undefined => {
+  const a = decimalParts(left), b = decimalParts(right);
+  if (!a || !b) return undefined;
+  const scale = Math.max(a.scale, b.scale);
+  return normalizedDecimal(
+    a.coefficient * 10n ** BigInt(scale - a.scale) + b.coefficient * 10n ** BigInt(scale - b.scale),
+    scale
+  );
+};
+
+export const divideDecimal = (left: unknown, right: unknown, fractionDigits = 24): string | undefined => {
+  const a = decimalParts(left), b = decimalParts(right);
+  if (!a || !b || b.coefficient === 0n) return undefined;
+  const scale = Math.max(0, Math.min(100, Math.trunc(fractionDigits)));
+  const numerator = a.coefficient * 10n ** BigInt(b.scale + scale);
+  const denominator = b.coefficient * 10n ** BigInt(a.scale);
+  const quotient = numerator / denominator;
+  const remainder = numerator % denominator;
+  const rounded = (remainder < 0n ? -remainder : remainder) * 2n >= (denominator < 0n ? -denominator : denominator)
+    ? quotient + (numerator < 0n !== denominator < 0n ? -1n : 1n)
+    : quotient;
+  return normalizedDecimal(rounded, scale);
+};
+
+
 /** Format each currency amount in the aggregated, multi-asset commission display. */
 export const displayCommission = (value: unknown): string => {
   if (value === undefined || value === null || value === '') return '—';
