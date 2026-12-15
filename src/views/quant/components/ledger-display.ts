@@ -162,7 +162,7 @@ export const addDecimal = (left: unknown, right: unknown): string | undefined =>
 export const divideDecimal = (left: unknown, right: unknown, fractionDigits = 24): string | undefined => {
   const a = decimalParts(left), b = decimalParts(right);
   if (!a || !b || b.coefficient === 0n) return undefined;
-  const scale = Math.max(0, Math.min(100, Math.trunc(fractionDigits)));
+  const scale = Number.isFinite(fractionDigits) ? Math.max(0, Math.min(100, Math.trunc(fractionDigits))) : 24;
   const numerator = a.coefficient * 10n ** BigInt(b.scale + scale);
   const denominator = b.coefficient * 10n ** BigInt(a.scale);
   const quotient = numerator / denominator;
