@@ -1905,7 +1905,7 @@ function isDisplaySlopeFresh(row: SlopeRow): boolean {
 
 function isSlopeDisplayFallbackFresh(row: SlopeRow): boolean {
   return !isSlopeFresh(row) && isDisplaySlopeFresh(row)
-    && Number.isFinite(row.displayCurrentPrice) && Number.isFinite(row.displayDegrees);
+    && compareDecimal(row.displayCurrentPrice, '0') === 1 && Number.isFinite(row.displayDegrees);
 }
 
 function isSlopeMaFresh(row: SlopeRow): boolean {
