@@ -68,7 +68,7 @@
             <dict-tag :options="quant_run_mode" :value="scope.row.runMode" />
           </template>
         </el-table-column>
-        <el-table-column v-if="isSuperAdmin" align="center" :label="'记录有效时间（' + getQuantTimeZone() + '）'" min-width="170" prop="effectiveTime">
+        <el-table-column v-if="isSuperAdmin" align="center" label="记录有效时间" min-width="170" prop="effectiveTime">
           <template #default="scope">{{ scope.row.runMode === 'TESTNET' ? (scope.row.effectiveTime ? formatQuantTime(scope.row.effectiveTime) : '不限制') : '-' }}</template>
         </el-table-column>
         <el-table-column align="center" label="连接状态" min-width="120">
@@ -175,7 +175,7 @@
             </el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item v-if="isSuperAdmin && form.runMode === 'TESTNET'" :label="'记录有效时间（' + getQuantTimeZone() + '）'" prop="effectiveTime">
+        <el-form-item v-if="isSuperAdmin && form.runMode === 'TESTNET'" label="记录有效时间" prop="effectiveTime">
           <el-date-picker
             v-model="form.effectiveTime"
             type="datetime"
