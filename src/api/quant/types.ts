@@ -344,6 +344,7 @@ export interface StrategyPositionStateVO {
   lowestPriceSinceEntry?: string;
   highestStep?: number;
   confirmedProtectionStep?: number;
+  stopLossPrice?: string;
   firstTakeProfitTriggered?: boolean;
   pendingAction?: string;
   recoveryRequired?: boolean;

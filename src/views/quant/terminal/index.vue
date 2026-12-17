@@ -271,7 +271,7 @@
                   }}
                 </template>
               </el-table-column>
-              <el-table-column label="阶梯最高回报率（合约价）" min-width="180">
+              <el-table-column label="阶梯最高回报率（策略口径）" min-width="180">
                 <template #default="scope">
                   {{
                     scope.row.ladderMaximumReturnRate === undefined ? '-' : `${formatFixed(scope.row.ladderMaximumReturnRate, 2)}%`
@@ -838,6 +838,8 @@ const stepProtectionDisplay = (row: PositionSnapshot) => {
   if (protectionError.value) return '查询失败';
   if (!protectionLoaded.value) return '加载中';
   const positionSide = String(row.side).toUpperCase();
+  const hedgeLadder = positionLadderMetrics(row, credentialId.value, positionHistories.value);
+  if (hedgeLadder.stopLossPrice) return formatQuantPrice(row.symbol, hedgeLadder.stopLossPrice);
   const prices = protectionOrders.value
     .filter(order =>
       order.symbol.toUpperCase() === row.symbol.toUpperCase() &&

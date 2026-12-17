@@ -236,14 +236,14 @@ export function positionMaximumReturnRate(
 }
 
 /**
- * Return the contract-price peak and confirmed ladder steps used by kline_slope_rate.
- * Unlike maximumReturnRate, this metric is reconstructed from the persisted TRADE-price extremum.
+ * Return the strategy-owned ladder metrics for the matching position cycle.
+ * Kline uses its persisted contract-price peak; dual hedge uses its own persisted MARK ROI.
  */
 export function positionLadderMetrics(
   position: PositionSnapshot,
   credentialId: string | number | undefined,
   histories: readonly StrategyPositionStateVO[]
-): { maximumReturnRate?: string; highestStep?: number; confirmedProtectionStep?: number } {
+): { maximumReturnRate?: string; highestStep?: number; confirmedProtectionStep?: number; stopLossPrice?: string } {
   const quantitySign = compareDecimal(position.quantity, '0');
   const direction =
     position.side === 'LONG' || position.side === 'SHORT'
@@ -257,7 +257,7 @@ export function positionLadderMetrics(
       String(item.credentialId) === String(credentialId) &&
       item.symbol?.toUpperCase() === position.symbol.toUpperCase() &&
       item.direction?.toUpperCase() === direction &&
-      item.pluginCode?.toLowerCase() === 'kline_slope_rate' &&
+      ['kline_slope_rate', 'dual_hedge_slope'].includes(item.pluginCode?.toLowerCase() || '') &&
       item.status?.toUpperCase() !== 'CLOSED' &&
       compareDecimal(item.positionQty ?? item.initialPositionQty, '0') === 1 &&
       matchesPositionEntryPrice(position.entryPrice, item.entryPrice)
@@ -265,15 +265,19 @@ export function positionLadderMetrics(
   const state = matching.toSorted((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''))).at(-1);
   if (!state) return {};
 
-  const maximumReturnRate = compareDecimal(state.ladderMaximumReturnRate, state.ladderMaximumReturnRate) === undefined
-    ? undefined
-    : state.ladderMaximumReturnRate;
+  const maximumReturnRate = state.pluginCode?.toLowerCase() === 'dual_hedge_slope'
+    ? state.maximumReturnRate
+    : compareDecimal(state.ladderMaximumReturnRate, state.ladderMaximumReturnRate) === undefined
+      ? undefined
+      : state.ladderMaximumReturnRate;
   const highestStep = numeric(state.highestStep);
   const confirmedProtectionStep = numeric(state.confirmedProtectionStep);
   return {
     ...(maximumReturnRate === undefined ? {} : { maximumReturnRate }),
     ...(highestStep === undefined ? {} : { highestStep }),
-    ...(confirmedProtectionStep === undefined ? {} : { confirmedProtectionStep })
+    ...(confirmedProtectionStep === undefined ? {} : { confirmedProtectionStep }),
+    ...(state.pluginCode?.toLowerCase() === 'dual_hedge_slope' && state.stopLossPrice
+      ? { stopLossPrice: state.stopLossPrice } : {})
   };
 }
 

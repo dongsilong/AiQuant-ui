@@ -179,6 +179,21 @@ describe('kline slope ladder metrics', () => {
     ];
     expect(positionLadderMetrics(position, 'account-1', unrelated)).toEqual({});
   });
+
+  it('reads dual hedge ladder from its own persisted mark ROI and protection target', () => {
+    const dualHedge = {
+      ...ladderHistory,
+      pluginCode: 'dual_hedge_slope',
+      maximumReturnRate: '18.5',
+      stopLossPrice: '2.1'
+    };
+    expect(positionLadderMetrics(position, 'account-1', [dualHedge])).toEqual({
+      maximumReturnRate: '18.5',
+      highestStep: 2,
+      confirmedProtectionStep: 1,
+      stopLossPrice: '2.1'
+    });
+  });
 });
 
 describe('account SSE reconnect backoff', () => {
