@@ -205,7 +205,9 @@
                   <small>
                     <div>实例：{{ item.runtimeActive ? '运行中' : item.status === 'RUNNING' && item.strategyEnabled ? '启动中（等待运行租约）' : item.status || 'UNKNOWN' }}（{{ item.lastSignalAt ? formatQuantLocalTime(item.lastSignalAt) : '暂无信号' }}）</div>
                     <div>策略：{{ item.strategyEnabled ? '已开启' : '未开启' }}</div>
-                    <div>交易对：{{ item.runtimeEnabled === false ? '已暂停开仓' : '允许评估开仓' }}</div>
+                    <div title="此状态仅表示交易对的开仓开关。已有持仓的本地保护依赖策略运行时继续运行。">
+                      交易对：{{ item.runtimeEnabled === false ? '已暂停开仓' : '允许评估开仓' }}
+                    </div>
                     <!--<el-button
                       v-if="item.status === 'RUNNING' && !item.runtimeActive && item.strategyEnabled"
                       link
