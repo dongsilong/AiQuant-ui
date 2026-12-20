@@ -584,6 +584,8 @@ const symbolLoading = ref(false);
 const protectionOrders = ref<ProtectionOrderSnapshot[]>([]);
 const protectionError = ref('');
 const protectionLoaded = ref(false);
+let lastProtectionReadAt = 0;
+const PROTECTION_RECHECK_MS = 60000;
 const protectionLoading = ref(false);
 const tradeQuery = reactive<PageQuery>({ pageNum: 1, pageSize: 5 });
 const tradeTotal = ref(0);
@@ -820,7 +822,8 @@ const positionRows = computed(() =>
   })
 );
 
-const chartProtectionLines = computed(() => protectionLoaded.value ? protectionPriceLines(positions.value, protectionOrders.value, symbol.value) : []);
+const chartProtectionLines = computed(() => protectionLoaded.value && !protectionError.value
+  ? protectionPriceLines(positions.value, protectionOrders.value, symbol.value) : []);
 
 const orderRows = computed(() => [
   ...orders.value.map(row => ({ ...row, kind: 'normal', source: '普通订单' })),
@@ -833,11 +836,12 @@ const orderRows = computed(() => [
 ]);
 
 const protectionDisplay = (row: unknown, kind: 'takeProfit' | 'stopLoss') => {
-  if (protectionError.value) return '查询失败';
+  const position = row as PositionSnapshot;
+  const prices = protectionPrices(position, protectionOrders.value)[kind];
+  const labels = prices.map(value => formatQuantPrice(position.symbol, value));
+  if (protectionError.value) return labels.length ? `${labels.join('、')}（上次确认）` : '待核实';
   if (!protectionLoaded.value) return '加载中';
-  const prices = protectionPrices(row as PositionSnapshot, protectionOrders.value);
-  const symbol = (row as PositionSnapshot).symbol;
-  return prices[kind].map(value => formatQuantPrice(symbol, value)).join('、') || '未挂载';
+  return labels.join('、') || '未挂载';
 };
 
 const directionCode = (item: { side?: string; quantity?: string | number }) => {
@@ -1256,12 +1260,13 @@ async function loadTrades() {
 }
 
 async function loadProtectionOrders(force = false) {
-  if (!force && (protectionLoaded.value || protectionLoading.value)) return;
+  if (protectionLoading.value || (!force && protectionLoaded.value && !protectionError.value)) return;
   const id = credentialId.value;
   if (!id) return;
   const generation = dataGeneration;
   const requestId = ++protectionRequest;
   const revision = protectionRevision;
+  lastProtectionReadAt = Date.now();
   protectionLoading.value = true;
   try {
     const response = await listProtectionOrders(id, undefined, dataRequestController?.signal);
@@ -1280,8 +1285,7 @@ async function loadProtectionOrders(force = false) {
   } catch (error) {
     if (generation === dataGeneration && requestId === protectionRequest) {
       protectionError.value = queryError(error, '条件单查询失败');
-      protectionLoaded.value = false;
-      protectionOrders.value = [];
+      // Do not turn a failed read into an empty exchange order snapshot.
       renderOverlays();
     }
   } finally {
@@ -2268,6 +2272,7 @@ async function loadData() {
   tradeLoading.value = false;
   protectionOrders.value = [];
   protectionLoaded.value = false;
+  lastProtectionReadAt = 0;
   protectionLoading.value = false;
   protectionError.value = '';
   protectionRevision = 0;
@@ -2495,6 +2500,9 @@ async function reconcilePositionsFromExchange() {
     const response = await listTerminalPositions(id);
     if (generation !== dataGeneration || request !== positionReconcileRequest || !accountSnapshotAvailable.value) return;
     positions.value = mergePositionSnapshots(response.data || [], positionEventChanges, snapshotRevision);
+    if (positions.value.length && Date.now() - lastProtectionReadAt >= PROTECTION_RECHECK_MS) {
+      void loadProtectionOrders(true);
+    }
     renderOverlays();
   } catch {
     // 校准失败不清空已确认持仓，等待下一轮或私有流事件恢复。

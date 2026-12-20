@@ -143,6 +143,8 @@ export interface OrderLedgerRow {
 }
 
 export interface ProtectionOrderSnapshot {
+  /** Verified strategy purpose from the broker order and the local intent ledger. */
+  purpose?: 'FIRST_TAKE_PROFIT' | 'LADDER_TAKE_PROFIT' | 'STOP_LOSS' | null;
   symbol: string;
   algoId: string;
   clientAlgoId: string;

@@ -428,6 +428,29 @@ describe('terminal protection and pagination', () => {
     expect(prices.stopLoss).toEqual(['1.8']);
     expect(prices.takeProfit).toEqual(['2.2']);
   });
+  it('classifies verified ladder drawdown protection under strategy take profit, not hard stop', () => {
+    const ladder = {
+      ...protection,
+      algoId: '301',
+      type: 'STOP_MARKET',
+      purpose: 'LADDER_TAKE_PROFIT' as const,
+      triggerPrice: '2.1',
+      status: ' new '
+    };
+    expect(protectionPrices(position, [
+      protection, ladder, { ...ladder, algoId: '302', positionSide: 'SHORT' },
+      { ...ladder, algoId: '303', triggerPrice: '2.10' },
+      { ...ladder, algoId: '304', status: 'TRIGGERED', triggerPrice: '9' }
+    ])).toEqual({ takeProfit: ['2.1'], stopLoss: ['1.8'] });
+  });
+
+  it('does not reclassify a manual stop based only on its client order prefix', () => {
+    expect(protectionPrices(position, [{ ...protection, clientAlgoId: 'QSTEP_manual', triggerPrice: '2.1' }]))
+      .toEqual({ takeProfit: [], stopLoss: ['2.1'] });
+    expect(protectionPrices({ ...position, quantity: '0' }, [protection]))
+      .toEqual({ takeProfit: [], stopLoss: [] });
+  });
+
   it('does not label an entry order as BOTH-position protection', () => {
     expect(protectionPrices({ ...position, side: 'BOTH' }, [{ ...protection, positionSide: 'BOTH' }]).stopLoss).toEqual(
       []

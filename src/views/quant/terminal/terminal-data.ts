@@ -426,21 +426,35 @@ export function liveTradePage(rows: TradeRecord[], trade: TradeRecord, page: num
   return page === 1 ? mergeTrades(rows, [trade]).slice(0, size) : rows;
 }
 
+function protectionToken(value: string | undefined): string {
+  return (value || '').trim().toUpperCase();
+}
+
 export function protectionPrices(position: PositionSnapshot, orders: ProtectionOrderSnapshot[]) {
-  const closingSide = position.side === 'SHORT' || compareDecimal(position.quantity, '0') === -1 ? 'BUY' : 'SELL';
-  const matching = orders.filter(
-    order =>
-      order.symbol === position.symbol &&
-      order.positionSide === position.side &&
-      order.side === closingSide &&
-      ['NEW', 'WORKING', 'ACCEPTED'].includes(order.status) &&
-      (position.side !== 'BOTH' || order.reduceOnly === true || order.closePosition === true) &&
-      compareDecimal(order.triggerPrice, '0') === 1
-  );
-  const prices = (types: string[]) => [
-    ...new Set(matching.filter(order => types.includes(order.type)).map(order => order.triggerPrice))
-  ];
-  return { takeProfit: prices(['TAKE_PROFIT', 'TAKE_PROFIT_MARKET']), stopLoss: prices(['STOP', 'STOP_MARKET']) };
+  const direction = protectionToken(position.side);
+  const sign = compareDecimal(position.quantity, '0');
+  const closingSide = direction === 'SHORT' ? 'BUY' : direction === 'LONG' ? 'SELL'
+    : direction === 'BOTH' && sign === -1 ? 'BUY' : direction === 'BOTH' && sign === 1 ? 'SELL' : undefined;
+  const takeProfit: string[] = [];
+  const stopLoss: string[] = [];
+  if (!closingSide || (sign !== 1 && sign !== -1)) return { takeProfit, stopLoss };
+  for (const order of orders) {
+    if (protectionToken(order.symbol) !== protectionToken(position.symbol) ||
+      protectionToken(order.positionSide) !== direction || protectionToken(order.side) !== closingSide ||
+      !['NEW', 'WORKING', 'ACCEPTED'].includes(protectionToken(order.status)) ||
+      (direction === 'BOTH' && order.reduceOnly !== true && order.closePosition !== true) ||
+      compareDecimal(order.triggerPrice, '0') !== 1) continue;
+
+    const type = protectionToken(order.type);
+    const destination = order.purpose === 'LADDER_TAKE_PROFIT' && ['STOP', 'STOP_MARKET'].includes(type)
+      ? takeProfit
+      : ['TAKE_PROFIT', 'TAKE_PROFIT_MARKET'].includes(type) ? takeProfit
+        : ['STOP', 'STOP_MARKET', 'TRAILING_STOP_MARKET'].includes(type) ? stopLoss : undefined;
+    if (destination && !destination.some(value => compareDecimal(value, order.triggerPrice) === 0)) {
+      destination.push(order.triggerPrice);
+    }
+  }
+  return { takeProfit, stopLoss };
 }
 
 export function protectionPriceLines(
