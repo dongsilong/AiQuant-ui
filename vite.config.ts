@@ -14,7 +14,23 @@ export default defineConfig(({ mode, command }) => {
       extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.vue']
     },
     // https://cn.vitejs.dev/config/#resolve-extensions
-    plugins: createPlugins(env, command === 'build'),
+    plugins: [
+      ...createPlugins(env, command === 'build'),
+      {
+        name: 'dev-fresh-assets',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            // 开发资源始终返回正文，避免浏览器本地缓存损坏时无法读取 304 响应。
+            if ((req.method === 'GET' || req.method === 'HEAD') && req.url && !req.url.startsWith(env.VITE_APP_BASE_API)) {
+              delete req.headers['if-none-match'];
+              delete req.headers['if-modified-since'];
+            }
+            next();
+          });
+        }
+      }
+    ],
     build: {
       chunkSizeWarningLimit: 1500,
       rolldownOptions: {
@@ -28,6 +44,9 @@ export default defineConfig(({ mode, command }) => {
       host: '0.0.0.0',
       port: Number(env.VITE_APP_PORT),
       open: false,
+      headers: {
+        'Cache-Control': 'no-store'
+      },
       proxy: {
         [env.VITE_APP_BASE_API]: {
           target: 'http://127.0.0.1:8086',

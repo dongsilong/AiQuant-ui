@@ -273,7 +273,7 @@
                   }}
                 </template>
               </el-table-column>
-              <el-table-column label="阶梯最高回报率（策略口径）" min-width="180">
+              <el-table-column label="阶梯最高回报率" min-width="180">
                 <template #default="scope">
                   {{
                     scope.row.ladderMaximumReturnRate === undefined ? '-' : `${formatFixed(scope.row.ladderMaximumReturnRate, 2)}%`
