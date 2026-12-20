@@ -83,6 +83,15 @@ export interface DailyAccountBaseline {
   observedAt: string;
 }
 
+export interface TerminalPositionLadder {
+  positionId: string;
+  cycleKey: string;
+  maximumReturnRate?: string | number | null;
+  highestStep: number;
+  confirmedProtectionStep: number;
+  triggerPrice?: string | number | null;
+}
+
 export interface PositionSnapshot {
   symbol: string;
   side: string;
@@ -96,6 +105,8 @@ export interface PositionSnapshot {
   maximumReturnRate?: string;
   takeProfitPrice?: string;
   stopLossPrice?: string;
+  /** Only the terminal REST response supplies an authoritative projection. */
+  ladder?: TerminalPositionLadder | null;
 }
 
 export interface OrderSnapshot {

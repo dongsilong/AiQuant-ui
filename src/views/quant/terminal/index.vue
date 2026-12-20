@@ -292,7 +292,10 @@
               </el-table-column>
               <el-table-column label="阶梯保护触发价" min-width="130" show-overflow-tooltip>
                 <template #default="scope">
-                  {{ stepProtectionDisplay(scope.row as PositionSnapshot) }}
+                  {{
+                    scope.row.ladderTriggerPrice ? formatQuantPrice(scope.row.symbol, scope.row.ladderTriggerPrice)
+                    : scope.row.ladder ? '未挂载' : '-'
+                  }}
                 </template>
               </el-table-column>
               <el-table-column label="强平价" min-width="100">
@@ -504,7 +507,7 @@ import type {
 // APIs
 import {
   listCredential, listStrategies, getAccountSnapshot, getDailyAccountBaseline,
-  listPositions, listOrders, listProtectionOrders, listTrades, listRealtimeKlines,
+  listTerminalPositions, listOrders, listProtectionOrders, listTrades, listRealtimeKlines,
   listSymbol, getSymbol, listStrategyInstances, listStrategyPositionStates,
   listStrategySymbols, startStrategyInstance, stopStrategyInstance,
   cancelOrder, closePosition
@@ -514,7 +517,7 @@ import {
 import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
-  positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
+  positionSnapshotKey, retainVerifiedPositionLadders, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
   terminalMarketSubscriptions, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
 
@@ -805,13 +808,14 @@ const positionRows = computed(() =>
     const peakKey = `${credentialId.value}|${item.symbol.toUpperCase()}|${item.side.toUpperCase()}|${item.entryPrice}`;
     const observedPeak = positionReturnRatePeaks.value.get(peakKey);
     const returnRatePeak = compareDecimal(metrics.returnRate, observedPeak) === 1 ? metrics.returnRate : observedPeak;
-    const ladder = positionLadderMetrics(item, credentialId.value, positionHistories.value);
+    const ladder = positionLadderMetrics(item);
     return {
       ...metrics,
       maximumReturnRate: positionMaximumReturnRate(item, credentialId.value, positionHistories.value, returnRatePeak),
       ladderMaximumReturnRate: ladder.maximumReturnRate,
       highestStep: ladder.highestStep,
-      confirmedProtectionStep: ladder.confirmedProtectionStep
+      confirmedProtectionStep: ladder.confirmedProtectionStep,
+      ladderTriggerPrice: ladder.triggerPrice
     };
   })
 );
@@ -834,24 +838,6 @@ const protectionDisplay = (row: unknown, kind: 'takeProfit' | 'stopLoss') => {
   const prices = protectionPrices(row as PositionSnapshot, protectionOrders.value);
   const symbol = (row as PositionSnapshot).symbol;
   return prices[kind].map(value => formatQuantPrice(symbol, value)).join('、') || '未挂载';
-};
-
-const stepProtectionDisplay = (row: PositionSnapshot) => {
-  if (protectionError.value) return '查询失败';
-  if (!protectionLoaded.value) return '加载中';
-  const positionSide = String(row.side).toUpperCase();
-  const hedgeLadder = positionLadderMetrics(row, credentialId.value, positionHistories.value);
-  if (hedgeLadder.stopLossPrice) return formatQuantPrice(row.symbol, hedgeLadder.stopLossPrice);
-  const prices = protectionOrders.value
-    .filter(order =>
-      order.symbol.toUpperCase() === row.symbol.toUpperCase() &&
-      String(order.positionSide).toUpperCase() === positionSide &&
-      order.clientAlgoId.startsWith('QSTEP_') &&
-      !['CANCELED', 'EXPIRED', 'REJECTED', 'FINISHED', 'FILLED'].includes(String(order.status).toUpperCase()) &&
-      compareDecimal(order.triggerPrice, '0') === 1
-    )
-    .map(order => order.triggerPrice);
-  return prices.map(value => formatQuantPrice(row.symbol, value)).join('、') || '未挂载';
 };
 
 const directionCode = (item: { side?: string; quantity?: string | number }) => {
@@ -1224,7 +1210,7 @@ function scheduleAccountHydration(positionRevisionBeforeEvent = positionRevision
     hydrationPending = false;
     hydrationRunning = true;
     try {
-      const [a, p] = await Promise.allSettled([getAccountSnapshot(id), listPositions(id)]);
+      const [a, p] = await Promise.allSettled([getAccountSnapshot(id), listTerminalPositions(id)]);
       if (generation !== dataGeneration) return;
       if (a.status === 'fulfilled' && revision === accountRevision) account.value = a.value.data;
       if (p.status === 'fulfilled') {
@@ -1722,7 +1708,7 @@ async function refreshPositionsAfterAccountReconnect() {
   const signal = dataRequestController?.signal;
   const [accountResult, positionsResult] = await Promise.allSettled([
     getAccountSnapshot(id, signal),
-    listPositions(id, undefined, signal)
+    listTerminalPositions(id, undefined, signal)
   ]);
   if (generation !== dataGeneration || request !== positionSnapshotRequest) return;
   if (accountResult.status === 'fulfilled' && accountRevisionBeforeRequest === accountRevision) {
@@ -1786,7 +1772,9 @@ function connectAccountStream() {
             accountSnapshotAvailable.value = false;
             void refreshPositionsAfterAccountReconnect();
           } else if (event.positionsSnapshotAvailable && Array.isArray(event.positions)) {
-            positions.value = mergePositionSnapshots(event.positions, positionEventChanges, snapshotPositionRevision);
+            positions.value = mergePositionSnapshots(
+              retainVerifiedPositionLadders(event.positions, positions.value), positionEventChanges, snapshotPositionRevision
+            );
             accountSnapshotAvailable.value = true;
           } else if (!event.positionsSnapshotSkipped) {
             accountSnapshotAvailable.value = false;
@@ -2188,7 +2176,7 @@ async function loadAccountData(id: string | number, generation: number, signal: 
     !signal.aborted &&
     String(credentialId.value) === String(id);
 
-  void listPositions(id, undefined, signal).then(response => {
+  void listTerminalPositions(id, undefined, signal).then(response => {
     if (!isCurrent()) return;
     positions.value = mergePositionSnapshots(response.data || [], positionEventChanges, positionSnapshotRevision);
     accountSnapshotAvailable.value = true;
@@ -2470,7 +2458,7 @@ async function waitForPositionClosed(positionSymbol: string) {
     await new Promise(resolve => setTimeout(resolve, 500));
     try {
       const snapshotPositionRevision = positionRevision;
-      const response = await listPositions(credentialId.value, positionSymbol);
+      const response = await listTerminalPositions(credentialId.value, positionSymbol);
       positions.value = mergePositionSymbolSnapshot(
         positions.value,
         response.data || [],
@@ -2504,7 +2492,7 @@ async function reconcilePositionsFromExchange() {
   const snapshotRevision = positionRevision;
   positionReconcileRunning = true;
   try {
-    const response = await listPositions(id);
+    const response = await listTerminalPositions(id);
     if (generation !== dataGeneration || request !== positionReconcileRequest || !accountSnapshotAvailable.value) return;
     positions.value = mergePositionSnapshots(response.data || [], positionEventChanges, snapshotRevision);
     renderOverlays();

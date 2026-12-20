@@ -64,6 +64,12 @@ export const getDailyAccountBaseline = (credentialId: string | number, signal?: 
   request({ url: `/quant/account/${credentialId}/daily-baseline`, method: 'get', signal });
 export const listPositions = (credentialId: string | number, symbol?: string, signal?: AbortSignal): AxiosPromise<PositionSnapshot[]> =>
   request({ url: `/quant/position/${credentialId}`, method: 'get', params: { symbol }, signal });
+export const listTerminalPositions = (credentialId: string | number, symbol?: string, signal?: AbortSignal): AxiosPromise<PositionSnapshot[]> =>
+  request({ url: `/quant/terminal/position/${credentialId}`, method: 'get', params: { symbol }, signal })
+    .catch(error => {
+      if (error?.response?.status !== 404) throw error;
+      return listPositions(credentialId, symbol, signal);
+    });
 export const listOrders = (credentialId: string | number, symbol?: string, signal?: AbortSignal): AxiosPromise<OrderSnapshot[]> =>
   request({ url: `/quant/order/${credentialId}`, method: 'get', params: { symbol }, signal });
 export const listAccessibleOrders = (

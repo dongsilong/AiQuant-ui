@@ -235,50 +235,39 @@ export function positionMaximumReturnRate(
   return rates.reduce((peak, rate) => (compareDecimal(rate, peak)! > 0 ? rate : peak), '0');
 }
 
-/**
- * Return the strategy-owned ladder metrics for the matching position cycle.
- * Kline uses its persisted contract-price peak; dual hedge uses its own persisted MARK ROI.
- */
-export function positionLadderMetrics(
-  position: PositionSnapshot,
-  credentialId: string | number | undefined,
-  histories: readonly StrategyPositionStateVO[]
-): { maximumReturnRate?: string; highestStep?: number; confirmedProtectionStep?: number; stopLossPrice?: string } {
-  const quantitySign = compareDecimal(position.quantity, '0');
-  const direction =
-    position.side === 'LONG' || position.side === 'SHORT'
-      ? position.side
-      : quantitySign === -1
-        ? 'SHORT'
-        : 'LONG';
-  const matching = histories.filter(
-    item =>
-      credentialId !== undefined &&
-      String(item.credentialId) === String(credentialId) &&
-      item.symbol?.toUpperCase() === position.symbol.toUpperCase() &&
-      item.direction?.toUpperCase() === direction &&
-      ['kline_slope_rate', 'dual_hedge_slope'].includes(item.pluginCode?.toLowerCase() || '') &&
-      item.status?.toUpperCase() !== 'CLOSED' &&
-      compareDecimal(item.positionQty ?? item.initialPositionQty, '0') === 1 &&
-      matchesPositionEntryPrice(position.entryPrice, item.entryPrice)
-  );
-  const state = matching.toSorted((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''))).at(-1);
-  if (!state) return {};
-
-  const maximumReturnRate = state.pluginCode?.toLowerCase() === 'dual_hedge_slope'
-    ? state.maximumReturnRate
-    : compareDecimal(state.ladderMaximumReturnRate, state.ladderMaximumReturnRate) === undefined
-      ? undefined
-      : state.ladderMaximumReturnRate;
-  const highestStep = numeric(state.highestStep);
-  const confirmedProtectionStep = numeric(state.confirmedProtectionStep);
+/** Ladder values come from the terminal snapshot; never infer a strategy owner from prices. */
+export function positionLadderMetrics(position: PositionSnapshot): {
+  maximumReturnRate?: string;
+  highestStep?: number;
+  confirmedProtectionStep?: number;
+  triggerPrice?: string;
+} {
+  const ladder = position.ladder;
+  if (!ladder?.positionId || !ladder.cycleKey) return {};
+  const rate = ladder.maximumReturnRate;
+  const price = ladder.triggerPrice;
   return {
-    ...(maximumReturnRate === undefined ? {} : { maximumReturnRate }),
-    ...(highestStep === undefined ? {} : { highestStep }),
-    ...(confirmedProtectionStep === undefined ? {} : { confirmedProtectionStep }),
-    ...(state.pluginCode?.toLowerCase() === 'dual_hedge_slope' && state.stopLossPrice
-      ? { stopLossPrice: state.stopLossPrice } : {})
+    maximumReturnRate: rate != null && compareDecimal(rate, rate) === 0 ? String(rate) : undefined,
+    highestStep: numeric(ladder.highestStep),
+    confirmedProtectionStep: numeric(ladder.confirmedProtectionStep),
+    triggerPrice: price != null && compareDecimal(price, '0') === 1 ? String(price) : undefined
   };
+}
+
+function samePositionFacts(a: PositionSnapshot, b: PositionSnapshot): boolean {
+  return positionSnapshotKey(a.symbol, a.side) === positionSnapshotKey(b.symbol, b.side) &&
+    compareDecimal(a.quantity, b.quantity) === 0 && compareDecimal(a.entryPrice, b.entryPrice) === 0;
+}
+
+/** The initial account SSE snapshot has no ladder fields; keep the REST projection only for an unchanged row. */
+export function retainVerifiedPositionLadders(snapshot: PositionSnapshot[], previous: PositionSnapshot[]): PositionSnapshot[] {
+  const rows = new Map(previous.map(row => [positionSnapshotKey(row.symbol, row.side), row]));
+  return snapshot.map(row => {
+    const old = rows.get(positionSnapshotKey(row.symbol, row.side));
+    return row.ladder === undefined && old?.ladder && samePositionFacts(row, old)
+      ? { ...row, ladder: old.ladder }
+      : row;
+  });
 }
 
 export function mergeAccountPosition(previous: PositionSnapshot | undefined, raw: RawFields): PositionSnapshot {
@@ -301,6 +290,7 @@ export function mergeAccountPosition(previous: PositionSnapshot | undefined, raw
   }
   if (compareDecimal(raw.ep, raw.ep) !== undefined) row.entryPrice = String(raw.ep);
   if (compareDecimal(raw.up, raw.up) !== undefined) row.unrealizedPnl = String(raw.up);
+  if (previous && !samePositionFacts(row, previous)) row.ladder = null;
   return row;
 }
 
@@ -408,7 +398,10 @@ export function mergePositionSnapshots(
             markPrice: snapshotRow.markPrice,
             margin: snapshotRow.quantity === latest.quantity ? snapshotRow.margin : latest.margin,
             leverage: snapshotRow.leverage,
-            liquidationPrice: snapshotRow.liquidationPrice
+            liquidationPrice: snapshotRow.liquidationPrice,
+            ladder: samePositionFacts(snapshotRow, latest) && latest.ladder &&
+              latest.ladder.cycleKey === snapshotRow.ladder?.cycleKey &&
+              latest.ladder.positionId === snapshotRow.ladder?.positionId ? snapshotRow.ladder : null
           }
         : latest
     );

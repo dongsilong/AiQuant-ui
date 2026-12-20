@@ -15,6 +15,8 @@ import {
   aggregateSnapshotPositionPnl,
   positionMaximumReturnRate,
   positionLadderMetrics,
+  positionSnapshotKey,
+  retainVerifiedPositionLadders,
   protectionPrices,
   protectionPriceLines,
   terminalMarketSubscriptions,
@@ -119,80 +121,39 @@ describe('position maximum return calculation', () => {
   });
 });
 
-describe('kline slope ladder metrics', () => {
-  const ladderHistory = {
-    id: 'state-1',
-    instanceId: 'instance-1',
-    positionId: 'position-1',
-    positionCycleKey: 'cycle-1',
-    credentialId: 'account-1',
-    pluginCode: 'kline_slope_rate',
-    status: 'OPEN',
-    symbol: 'PUMPUSDT',
-    direction: 'LONG',
-    entryPrice: '2',
-    positionQty: '50',
-    frozenLeverage: 10,
-    highestPriceSinceEntry: '2.2',
-    lowestPriceSinceEntry: '1.9',
+describe('authoritative terminal position ladder', () => {
+  const ladder = {
+    positionId: '2134631744014426116',
+    cycleKey: 'current-cycle',
+    maximumReturnRate: '18.5000',
     highestStep: 2,
     confirmedProtectionStep: 1,
-    updatedAt: '2026-11-11 12:00:00'
+    triggerPrice: '2.1000'
   };
 
-  it('uses the backend-computed contract-price peak ROI and returns both step states', () => {
-    expect(positionLadderMetrics(position, 'account-1', [{ ...ladderHistory, ladderMaximumReturnRate: '100' }])).toEqual({
-      maximumReturnRate: '100',
-      highestStep: 2,
-      confirmedProtectionStep: 1
+  it('shows all four backend values and preserves decimal text', () => {
+    expect(positionLadderMetrics({ ...position, ladder })).toEqual({
+      maximumReturnRate: '18.5000', highestStep: 2, confirmedProtectionStep: 1, triggerPrice: '2.1000'
     });
   });
 
-  it('does not reconstruct ladder ROI on the client when the backend value is absent', () => {
-    expect(positionLadderMetrics(position, 'account-1', [ladderHistory])).toEqual({
-      highestStep: 2,
-      confirmedProtectionStep: 1
+  it('does not fabricate a trigger or a peak before confirmation and preserves step zero', () => {
+    expect(positionLadderMetrics({ ...position, ladder: { ...ladder, maximumReturnRate: null,
+      highestStep: 0, confirmedProtectionStep: 0, triggerPrice: null } })).toEqual({
+      maximumReturnRate: undefined, highestStep: 0, confirmedProtectionStep: 0, triggerPrice: undefined
     });
+    expect(positionLadderMetrics({ ...position, ladder: null })).toEqual({});
   });
 
-  it('prefers the backend-pushed contract-price return rate and accepts event-only initial quantity', () => {
-    const event = {
-      ...ladderHistory,
-      positionQty: undefined,
-      initialPositionQty: '50',
-      ladderMaximumReturnRate: '123.456789'
-    };
-    expect(positionLadderMetrics(position, 'account-1', [event])).toEqual({
-      maximumReturnRate: '123.456789',
-      highestStep: 2,
-      confirmedProtectionStep: 1
-    });
-  });
-
-  it('does not mix another plugin, account, symbol, direction or closed position into ladder metrics', () => {
-    const unrelated = [
-      { ...ladderHistory, pluginCode: 'ema_cross_rate', highestPriceSinceEntry: '3' },
-      { ...ladderHistory, credentialId: 'other-account', highestStep: 9 },
-      { ...ladderHistory, symbol: 'BTCUSDT', highestStep: 9 },
-      { ...ladderHistory, direction: 'SHORT', highestStep: 9 },
-      { ...ladderHistory, status: 'CLOSED', highestStep: 9 }
-    ];
-    expect(positionLadderMetrics(position, 'account-1', unrelated)).toEqual({});
-  });
-
-  it('reads dual hedge ladder from its own persisted mark ROI and protection target', () => {
-    const dualHedge = {
-      ...ladderHistory,
-      pluginCode: 'dual_hedge_slope',
-      maximumReturnRate: '18.5',
-      stopLossPrice: '2.1'
-    };
-    expect(positionLadderMetrics(position, 'account-1', [dualHedge])).toEqual({
-      maximumReturnRate: '18.5',
-      highestStep: 2,
-      confirmedProtectionStep: 1,
-      stopLossPrice: '2.1'
-    });
+  it('retains the projection for a plain unchanged SSE snapshot but not for a different position', () => {
+    const withLadder = { ...position, ladder };
+    expect(retainVerifiedPositionLadders([{ ...position, entryPrice: '2.0000' }], [withLadder])[0].ladder).toEqual(ladder);
+    expect(retainVerifiedPositionLadders([{ ...position, quantity: '1' }], [withLadder])[0].ladder).toBeUndefined();
+    expect(retainVerifiedPositionLadders([{ ...position, side: 'SHORT' }], [withLadder])[0].ladder).toBeUndefined();
+    expect(retainVerifiedPositionLadders([{ ...position, ladder: null }], [withLadder])[0].ladder).toBeNull();
+    expect(mergeAccountPosition(withLadder, { pa: '1' }).ladder).toBeNull();
+    const reopened = new Map([[positionSnapshotKey(position.symbol, position.side), { revision: 2, row: position }]]);
+    expect(mergePositionSnapshots([withLadder], reopened, 1)[0].ladder).toBeNull();
   });
 });
 
