@@ -141,6 +141,7 @@
           </template>
         </el-table-column>-->
       </el-table>
+      <div class="text-xs text-gray-500" role="status">{{ liveRefresh }}</div>
       <pagination
         v-show="total > 0"
         v-model:limit="query.pageSize"
@@ -184,6 +185,7 @@ import { cancelOrder, listAccessibleOrders, listAccessibleTrades, listCredential
 import { ensureQuantSymbolTickSizes, formatQuantTablePrice } from '../components/price-format';
 import modal from '@/plugins/modal';
 import { useUserStore } from '@/store/modules/user';
+import { useLedgerLiveRefresh } from '../components/use-ledger-live-refresh';
 
 const userStore = useUserStore();
 const canSyncTradingData = computed(() => userStore.permissions.includes('*:*:*')
@@ -196,10 +198,11 @@ const syncCredentialId = ref<number | string>();
 const credentials = ref<CredentialVO[]>([]);
 const rows = ref<OrderLedgerRow[]>([]);
 const total = ref(0);
-const credentialId = ref<number | string>('ALL');
+const credentialId = ref<number | string | undefined>('ALL');
 const symbol = ref('');
 const side = ref('');
 const status = ref('');
+const applied = reactive({ symbol: '', side: '', status: '' });
 const orderStatuses = ['NEW', 'PARTIALLY_FILLED', 'FILLED', 'CANCELED', 'EXPIRED', 'EXPIRED_IN_MATCH', 'REJECTED'];
 const query = reactive<PageQuery>({ pageNum: 1, pageSize: 10 });
 const fillsVisible = ref(false);
@@ -228,24 +231,30 @@ const loadCredentials = async () => {
   } while (loaded.length < total);
   credentials.value = loaded;
 };
-const load = async () => {
-  loading.value = true;
+let listRequest = 0;
+const loadList = async (background = false) => {
+  const current = ++listRequest;
+  if (!background) loading.value = true;
   try {
     const [result] = await Promise.all([
-      listAccessibleOrders(credentialId.value === 'ALL' ? undefined : credentialId.value, symbol.value || undefined, {
+      listAccessibleOrders(credentialId.value === 'ALL' || credentialId.value === '' ? undefined : credentialId.value, applied.symbol || undefined, {
         ...query,
-        side: side.value || undefined,
-        status: status.value || undefined
+        side: applied.side || undefined,
+        status: applied.status || undefined
       }),
       ensureQuantSymbolTickSizes().catch(() => undefined)
     ]);
+    if (current !== listRequest) return;
     rows.value = result.data?.rows || [];
     total.value = result.data?.total || 0;
   } finally {
-    loading.value = false;
+    if (current === listRequest) loading.value = false;
   }
 };
+const load = () => loadList();
+const liveRefresh = useLedgerLiveRefresh('order', credentialId, () => loadList(true));
 const handleQuery = () => {
+  Object.assign(applied, { symbol: symbol.value, side: side.value, status: status.value });
   query.pageNum = 1;
   load();
 };

@@ -20,7 +20,7 @@
       :closable="false"
       :title="`${inferredCount} 条记录由旧成交推断重建：按最早一笔成交时为空仓假设，结果可能与更早的实际持仓不一致。`"
     />
-    <AdminLedgerTable title="开平仓记录" :columns="columns" :filters="filters" :load-page="loadPage">
+    <AdminLedgerTable live-history title="开平仓记录" :columns="columns" :filters="filters" :load-page="loadPage">
       <template #column-direction="scope">
         <div class="table-dict">
           <dict-tag v-if="scope.row.direction === 'LONG' || scope.row.direction === 'SHORT'" :options="quant_position_direction" :value="scope.row.direction" />
@@ -103,15 +103,22 @@ const filters = computed(() => [
   { key: 'from', label: '开仓开始日期', placeholder: 'yyyy-MM-dd' },
   { key: 'to', label: '开仓结束日期', placeholder: 'yyyy-MM-dd' }
 ]);
-const loadPage = async (query: PageQuery & Record<string, string | number | undefined>) => {
+let historyGeneration = 0;
+const loadPage = async (query: PageQuery & Record<string, string | number | undefined>, automatic = false) => {
+  const current = ++historyGeneration;
   try {
     const result = await listTradeHistory({ ...query });
-    incompleteCount.value = result.data?.incompleteCount || 0;
-    inferredCount.value = result.data?.inferredCount || 0;
+    if (current === historyGeneration) {
+      incompleteCount.value = result.data?.incompleteCount || 0;
+      inferredCount.value = result.data?.inferredCount || 0;
+    }
     return result;
   } catch (error) {
-    incompleteCount.value = 0;
-    inferredCount.value = 0;
+    if (automatic) throw error;
+    if (current === historyGeneration) {
+      incompleteCount.value = 0;
+      inferredCount.value = 0;
+    }
     // 请求封装已显示后端错误，不保留上一次筛选的行。
     return { data: { rows: [], total: 0 } };
   }

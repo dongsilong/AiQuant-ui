@@ -409,6 +409,16 @@ export function mergePositionSnapshots(
   return [...rows.values()];
 }
 
+/** An account event can hide a valid REST ladder while its position identity is still being replayed. */
+export function needsPositionLadderHydration(snapshot: PositionSnapshot[], merged: PositionSnapshot[]): boolean {
+  const mergedBySide = new Map(merged.map(row => [positionSnapshotKey(row.symbol, row.side), row]));
+  return snapshot.some(row => {
+    if (!row.ladder?.positionId || !row.ladder.cycleKey) return false;
+    const current = mergedBySide.get(positionSnapshotKey(row.symbol, row.side));
+    return current !== undefined && !current.ladder && samePositionFacts(row, current);
+  });
+}
+
 export function mergePositionSymbolSnapshot(
   current: PositionSnapshot[],
   snapshot: PositionSnapshot[],

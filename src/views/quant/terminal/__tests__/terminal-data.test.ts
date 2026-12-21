@@ -15,6 +15,7 @@ import {
   aggregateSnapshotPositionPnl,
   positionMaximumReturnRate,
   positionLadderMetrics,
+  needsPositionLadderHydration,
   positionSnapshotKey,
   retainVerifiedPositionLadders,
   protectionPrices,
@@ -143,6 +144,25 @@ describe('authoritative terminal position ladder', () => {
       maximumReturnRate: undefined, highestStep: 0, confirmedProtectionStep: 0, triggerPrice: undefined
     });
     expect(positionLadderMetrics({ ...position, ladder: null })).toEqual({});
+  });
+
+  it('requests one fresh projection when event replay hid a valid ladder, without attaching the old cycle', () => {
+    const verified = { ...position, ladder };
+    const key = positionSnapshotKey(position.symbol, position.side);
+    const changes = new Map([[key, { revision: 2, row: { ...position, ladder: null } }]]);
+    const replayed = mergePositionSnapshots([verified], changes, 1);
+
+    expect(replayed[0].ladder).toBeNull();
+    expect(needsPositionLadderHydration([verified], replayed)).toBe(true);
+    expect(needsPositionLadderHydration([verified], [{ ...replayed[0], quantity: '0.5' }])).toBe(false);
+    expect(needsPositionLadderHydration([verified], [{ ...replayed[0], side: 'SHORT' }])).toBe(false);
+    expect(needsPositionLadderHydration([{ ...verified, ladder: null }], replayed)).toBe(false);
+    expect(needsPositionLadderHydration([verified], [])).toBe(false);
+
+    const fresh = { ...verified, ladder: { ...ladder, cycleKey: 'reopened-cycle' } };
+    const refreshed = mergePositionSnapshots([fresh], changes, 2);
+    expect(refreshed[0].ladder?.cycleKey).toBe('reopened-cycle');
+    expect(needsPositionLadderHydration([fresh], refreshed)).toBe(false);
   });
 
   it('retains the projection for a plain unchanged SSE snapshot but not for a different position', () => {

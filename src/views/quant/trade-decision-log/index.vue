@@ -59,7 +59,8 @@
       <template #header>
         <div class="flex justify-between items-center">
           <span>策略达标评估与开平仓详情</span>
-          <el-button icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+          <span role="status">{{ liveStatus }}</span>
+          <el-button icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
         </div>
       </template>
       <el-alert v-if="error" :title="error" type="error" :closable="false" class="mb-3" />
@@ -113,7 +114,7 @@
         v-model:limit="query.pageSize"
         :page-sizes="[20, 50, 100]"
         :total="total"
-        @pagination="load"
+        @pagination="load()"
       />
     </el-card>
     <el-dialog v-model="detailVisible" title="开平仓日志详情" width="850px" append-to-body>
@@ -129,6 +130,7 @@
 <script setup lang="ts">
 import type { TradeDecisionLog, TradeDecisionQuery } from '@/api/quant/trade-decision-log';
 import { displayDecimal } from '../components/ledger-display';
+import { useLedgerLiveRefresh } from '../components/use-ledger-live-refresh';
 import { useCredentialOptions } from '../components/useCredentialOptions';
 import { getTradeDecisionLog, listTradeDecisionLogs } from '@/api/quant/trade-decision-log';
 import { useDict } from '@/utils/dict';
@@ -174,30 +176,47 @@ const detailError = ref('');
 const detail = ref<TradeDecisionLog>();
 let generation = 0;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : '查询失败，请稍后重试');
-const load = async () => {
+let applied: TradeDecisionQuery | undefined;
+let catchUp = false;
+const load = async (automatic = false) => {
+  if (automatic && !applied) return;
+  if (automatic && loading.value) {
+    catchUp = true;
+    return;
+  }
   const current = ++generation;
-  loading.value = true;
-  error.value = '';
+  if (!automatic) {
+    loading.value = true;
+    error.value = '';
+    applied = { ...query, symbol: query.symbol?.trim().toUpperCase(), from: range.value?.[0], to: range.value?.[1] };
+  }
   try {
-    const result = await listTradeDecisionLogs({
-      ...query,
-      symbol: query.symbol?.trim().toUpperCase(),
-      from: range.value?.[0],
-      to: range.value?.[1]
-    });
+    const result = await listTradeDecisionLogs(applied!);
     if (current !== generation) return;
+    error.value = '';
     rows.value = result.data?.rows || [];
     total.value = result.data?.total || 0;
     void ensureQuantSymbolTickSizes().catch(() => undefined);
   } catch (e) {
     if (current !== generation) return;
-    rows.value = [];
-    total.value = 0;
-    error.value = errorText(e);
+    if (!automatic) {
+      rows.value = [];
+      total.value = 0;
+      error.value = errorText(e);
+    }
   } finally {
-    if (current === generation) loading.value = false;
+    if (current === generation) {
+      loading.value = false;
+      if (catchUp) {
+        catchUp = false;
+        if (!document.hidden) void load(true);
+      }
+    }
   }
 };
+onDeactivated(() => { catchUp = false; });
+onBeforeUnmount(() => { catchUp = false; });
+const liveStatus = useLedgerLiveRefresh('trade-decision-log', ref<number | string>(), () => load(true));
 const search = () => {
   query.pageNum = 1;
   load();

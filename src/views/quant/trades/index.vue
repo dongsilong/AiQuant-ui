@@ -30,10 +30,10 @@
               </el-select>
             </el-form-item>
             <el-form-item label="交易对">
-              <el-input v-model="symbol" clearable placeholder="BTCUSDT" @keyup.enter="load" />
+              <el-input v-model="symbol" clearable placeholder="BTCUSDT" @keyup.enter="handleCredentialChange" />
             </el-form-item>
             <el-form-item>
-              <el-button icon="Search" type="primary" @click="load">查询</el-button>
+              <el-button icon="Search" type="primary" @click="handleCredentialChange">查询</el-button>
             </el-form-item>
           </el-form>
         </el-card>
@@ -102,7 +102,8 @@
             <template #default="scope">{{ formatTime(scope.row.tradeTime) }}</template>
           </el-table-column>
         </el-table>
-        <pagination
+        <div class="text-xs text-gray-500" role="status">{{ liveRefresh }}</div>
+      <pagination
           v-show="total > 0"
           v-model:limit="query.pageSize"
           v-model:page="query.pageNum"
@@ -122,6 +123,7 @@ import { displayDecimal } from '../components/ledger-display';
 import { ensureQuantSymbolTickSizes, formatQuantQuantity, formatQuantTablePrice } from '../components/price-format';
 import modal from '@/plugins/modal';
 import { useUserStore } from '@/store/modules/user';
+import { useLedgerLiveRefresh } from '../components/use-ledger-live-refresh';
 
 const userStore = useUserStore();
 const canSyncTradingData = computed(() => userStore.permissions.includes('*:*:*')
@@ -134,8 +136,9 @@ const syncCredentialId = ref<number | string>();
 const credentials = ref<CredentialVO[]>([]);
 const rows = ref<TradeRecord[]>([]);
 const total = ref(0);
-const credentialId = ref<number | string>('ALL');
+const credentialId = ref<number | string | undefined>('ALL');
 const symbol = ref('');
+const appliedSymbol = ref('');
 const query = reactive<PageQuery>({ pageNum: 1, pageSize: 10 });
 const formatTime = formatQuantTime;
 const loadCredentials = async () => {
@@ -152,24 +155,30 @@ const loadCredentials = async () => {
   } while (loaded.length < total);
   credentials.value = loaded;
 };
-const load = async () => {
-  loading.value = true;
+let listRequest = 0;
+const loadList = async (background = false) => {
+  const current = ++listRequest;
+  if (!background) loading.value = true;
   try {
     const [result] = await Promise.all([
       listAccessibleTrades(
-        credentialId.value === 'ALL' ? undefined : credentialId.value,
-        symbol.value || undefined,
-        query
+        credentialId.value === 'ALL' || credentialId.value === '' ? undefined : credentialId.value,
+        appliedSymbol.value || undefined,
+        { ...query }
       ),
       ensureQuantSymbolTickSizes().catch(() => undefined)
     ]);
+    if (current !== listRequest) return;
     rows.value = result.data?.rows || [];
     total.value = result.data?.total || 0;
   } finally {
-    loading.value = false;
+    if (current === listRequest) loading.value = false;
   }
 };
+const load = () => loadList();
+const liveRefresh = useLedgerLiveRefresh('trade', credentialId, () => loadList(true));
 const handleCredentialChange = () => {
+  appliedSymbol.value = symbol.value;
   query.pageNum = 1;
   load();
 };

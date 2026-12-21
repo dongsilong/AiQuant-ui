@@ -261,7 +261,7 @@
               <el-table-column label="未实现盈亏" min-width="100">
                 <template #default="scope"><strong>{{ formatFixed(scope.row.unrealizedPnl, 3) }}</strong></template>
               </el-table-column>
-              <el-table-column label="回报率" min-width="80" align="center">
+              <el-table-column label="回报率" min-width="100" align="center">
                 <template #default="scope">
                   {{ scope.row.returnRate === undefined ? '-' : `${formatFixed(scope.row.returnRate, 2)}%` }}
                 </template>
@@ -276,25 +276,27 @@
               <el-table-column label="阶梯最高回报率" min-width="180">
                 <template #default="scope">
                   {{
-                    scope.row.ladderMaximumReturnRate === undefined ? '-' : `${formatFixed(scope.row.ladderMaximumReturnRate, 2)}%`
+                    scope.row.ladderMaximumReturnRate === undefined
+                      ? scope.row.ladder ? '待统计' : scope.row.ladderUnavailableLabel
+                      : `${formatFixed(scope.row.ladderMaximumReturnRate, 2)}%`
                   }}
                 </template>
               </el-table-column>
               <el-table-column label="当前阶梯" min-width="80" align="center">
                 <template #default="scope">
-                  {{ scope.row.highestStep === undefined ? '-' : scope.row.highestStep > 0 ? `${scope.row.highestStep}阶` : '未达到' }}
+                  {{ scope.row.highestStep === undefined ? scope.row.ladderUnavailableLabel : scope.row.highestStep > 0 ? `${scope.row.highestStep}阶` : '未达到' }}
                 </template>
               </el-table-column>
               <el-table-column label="已确认阶梯" min-width="90" align="center">
                 <template #default="scope">
-                  {{ scope.row.confirmedProtectionStep === undefined ? '-' : scope.row.confirmedProtectionStep > 0 ? `${scope.row.confirmedProtectionStep}阶` : '未确认' }}
+                  {{ scope.row.confirmedProtectionStep === undefined ? scope.row.ladderUnavailableLabel : scope.row.confirmedProtectionStep > 0 ? `${scope.row.confirmedProtectionStep}阶` : '未确认' }}
                 </template>
               </el-table-column>
               <el-table-column label="阶梯保护触发价" min-width="130" show-overflow-tooltip>
                 <template #default="scope">
                   {{
                     scope.row.ladderTriggerPrice ? formatQuantPrice(scope.row.symbol, scope.row.ladderTriggerPrice)
-                    : scope.row.ladder ? '未挂载' : '-'
+                    : scope.row.ladder ? '未挂载' : scope.row.ladderUnavailableLabel
                   }}
                 </template>
               </el-table-column>
@@ -516,7 +518,7 @@ import {
 // Utils
 import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
-  updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot,
+  updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot, needsPositionLadderHydration,
   positionSnapshotKey, retainVerifiedPositionLadders, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
   terminalMarketSubscriptions, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeBlockReasonLabel
 } from './terminal-data';
@@ -817,7 +819,8 @@ const positionRows = computed(() =>
       ladderMaximumReturnRate: ladder.maximumReturnRate,
       highestStep: ladder.highestStep,
       confirmedProtectionStep: ladder.confirmedProtectionStep,
-      ladderTriggerPrice: ladder.triggerPrice
+      ladderTriggerPrice: ladder.triggerPrice,
+      ladderUnavailableLabel: item.ladder === null ? '归属未确认' : '待同步'
     };
   })
 );
@@ -1186,6 +1189,13 @@ function applyPositionPerformanceEvent(event: any) {
   row.frozenLeverage = event.frozenLeverage ?? old?.frozenLeverage;
   if (index >= 0) positionHistories.value.splice(index, 1, row);
   else positionHistories.value = [...positionHistories.value, row];
+  // Published strategy facts can arrive after the first post-fill position snapshot.
+  // Re-read the terminal projection on lifecycle/step changes; never use the event as the projection.
+  if (event.positionCycleKey && (!old || row.highestStep !== old.highestStep ||
+      row.confirmedProtectionStep !== old.confirmedProtectionStep) &&
+      positions.value.some(position => position.symbol === event.symbol)) {
+    scheduleAccountHydration();
+  }
 }
 
 function closeMarketStream() {
@@ -1196,7 +1206,7 @@ function closeMarketStream() {
 }
 
 // Hydrate fields absent from ACCOUNT_UPDATE after a position changes; coalesce bursts without REST polling.
-function scheduleAccountHydration(positionRevisionBeforeEvent = positionRevision) {
+function scheduleAccountHydration(positionRevisionBeforeEvent = positionRevision, retryLadderMerge = true) {
   hydrationPositionRevisionFloor = Math.min(hydrationPositionRevisionFloor, positionRevisionBeforeEvent);
   hydrationPending = true;
   if (hydrationRunning || hydrationTimer) return;
@@ -1213,13 +1223,16 @@ function scheduleAccountHydration(positionRevisionBeforeEvent = positionRevision
     hydrationPositionRevisionFloor = Number.MAX_SAFE_INTEGER;
     hydrationPending = false;
     hydrationRunning = true;
+    let verifyLadderAgain = false;
     try {
       const [a, p] = await Promise.allSettled([getAccountSnapshot(id), listTerminalPositions(id)]);
       if (generation !== dataGeneration) return;
       if (a.status === 'fulfilled' && revision === accountRevision) account.value = a.value.data;
       if (p.status === 'fulfilled') {
         clearDeferredPositionRetry();
-        positions.value = mergePositionSnapshots(p.value.data || [], positionEventChanges, snapshotPositionRevision);
+        const snapshot = p.value.data || [];
+        positions.value = mergePositionSnapshots(snapshot, positionEventChanges, snapshotPositionRevision);
+        verifyLadderAgain = retryLadderMerge && needsPositionLadderHydration(snapshot, positions.value);
         accountSnapshotAvailable.value = true;
         renderOverlays();
       } else {
@@ -1227,7 +1240,7 @@ function scheduleAccountHydration(positionRevisionBeforeEvent = positionRevision
       }
     } finally {
       hydrationRunning = false;
-      if (hydrationPending) scheduleAccountHydration();
+      if (hydrationPending || verifyLadderAgain) scheduleAccountHydration(positionRevision, !verifyLadderAgain);
     }
   }, delay);
 }

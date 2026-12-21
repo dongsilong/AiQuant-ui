@@ -51,7 +51,8 @@
             <span class="panel-kicker">Quant Ledger</span>
             <h3>{{ title }}</h3>
           </div>
-          <el-button :loading="loading" icon="Refresh" plain type="primary" @click="load">刷新</el-button>
+          <span v-if="liveHistory" role="status">{{ liveStatus }}</span>
+          <el-button :loading="loading" icon="Refresh" plain type="primary" @click="load()">刷新</el-button>
         </div>
       </template>
       <el-table v-loading="loading" class="data-table" :data="rows" border @sort-change="handleSortChange">
@@ -87,7 +88,7 @@
         v-model:limit="query.pageSize"
         v-model:page="query.pageNum"
         :total="total"
-        @pagination="load"
+        @pagination="load()"
       />
     </el-card>
     <el-dialog v-model="detailVisible" append-to-body title="记录详情" width="760px">
@@ -97,6 +98,7 @@
 </template>
 <script lang="ts" setup>
 import type { PageResult } from '@/api/types';
+import { useLedgerLiveRefresh } from './use-ledger-live-refresh';
 import { formatQuantApiTime, getQuantTimeZone, isQuantTimeField } from '@/utils/quant-time';
 
 type LedgerRow = Record<string, unknown> & { id?: string | number };
@@ -114,9 +116,10 @@ type LedgerFilter = {
 const props = defineProps<{
   title: string;
   columns: LedgerColumn[];
-  loadPage: (query: PageQuery & Record<string, string | number | undefined>) => Promise<{ data?: PageResult<unknown> }>;
+  loadPage: (query: PageQuery & Record<string, string | number | undefined>, automatic?: boolean) => Promise<{ data?: PageResult<unknown> }>;
   filters?: LedgerFilter[];
   detail?: boolean;
+  liveHistory?: boolean;
 }>();
 const loading = ref(false);
 const rows = ref<LedgerRow[]>([]);
@@ -126,22 +129,43 @@ const dateRanges = reactive<Record<string, [string, string] | null>>({});
 const detailVisible = ref(false);
 const detailText = ref('');
 const filters = computed(() => props.filters || []);
-const load = async () => {
-  loading.value = true;
-  filters.value
-    .filter(filter => filter.type === 'daterange')
-    .forEach(filter => {
+const applied = ref<{ pageNum: number; pageSize: number } & Record<string, string | number | undefined>>();
+let generation = 0;
+let catchUp = false;
+const load = async (automatic = false) => {
+  if (automatic && !applied.value) return;
+  if (automatic && loading.value) {
+    catchUp = true;
+    return;
+  }
+  const current = ++generation;
+  if (!automatic) {
+    loading.value = true;
+    for (const filter of filters.value.filter(filter => filter.type === 'daterange')) {
       query[filter.startKey || 'startTime'] = dateRanges[filter.key]?.[0];
       query[filter.endKey || 'endTime'] = dateRanges[filter.key]?.[1];
-    });
+    }
+    applied.value = { ...query };
+  }
   try {
-    const result = await props.loadPage(query);
+    const result = await props.loadPage({ ...(applied.value || query) }, automatic);
+    if (current !== generation) return;
     rows.value = (result.data?.rows || []) as LedgerRow[];
     total.value = result.data?.total || 0;
   } finally {
-    loading.value = false;
+    if (current === generation) {
+      loading.value = false;
+      if (catchUp) {
+        catchUp = false;
+        if (!document.hidden) void load(true).catch(() => undefined);
+      }
+    }
   }
 };
+onDeactivated(() => { catchUp = false; });
+onBeforeUnmount(() => { catchUp = false; });
+const liveStatus = useLedgerLiveRefresh(props.liveHistory ? 'trade-history' : undefined,
+  computed(() => applied.value?.credentialId), () => load(true));
 const handleSortChange = ({ prop, order }: { prop: string | null; order: 'ascending' | 'descending' | null }) => {
   if (order) {
     query.sortField = prop || undefined;
