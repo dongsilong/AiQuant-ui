@@ -34,8 +34,8 @@
       <el-col :span="8">
         <el-form-item label="默认周期">
           <el-select v-model="form.defaultInterval">
-            <el-option label="1分钟" value="1m" />
-            <el-option label="5分钟" value="5m" />
+            <el-option v-if="!isMaCross" label="1分钟" value="1m" />
+            <el-option v-if="!isMaCross" label="5分钟" value="5m" />
             <el-option label="15分钟" value="15m" />
             <el-option label="1小时" value="1h" />
           </el-select>
@@ -51,7 +51,7 @@
       </el-col>
       <el-col :span="8">
         <el-form-item label="默认止损比例">
-          <el-input v-model="form.defaultStopLossRatio" inputmode="decimal" />
+          <el-input v-model="form.defaultStopLossRatio" inputmode="decimal" :readonly="isMaCross" />
         </el-form-item>
       </el-col>
     </el-row>
@@ -86,8 +86,8 @@
       <el-table-column label="周期" width="120">
         <template #default="scope">
           <el-select v-model="scope.row.intervalCode">
-            <el-option label="1分钟" value="1m" />
-            <el-option label="5分钟" value="5m" />
+            <el-option v-if="!isMaCross" label="1分钟" value="1m" />
+            <el-option v-if="!isMaCross" label="5分钟" value="5m" />
             <el-option label="15分钟" value="15m" />
             <el-option label="1小时" value="1h" />
           </el-select>
@@ -100,7 +100,7 @@
       </el-table-column>
       <el-table-column label="止损比例" width="140">
         <template #default="scope">
-          <el-input v-model="scope.row.stopLossRatio" inputmode="decimal" />
+          <el-input v-model="scope.row.stopLossRatio" inputmode="decimal" :readonly="isMaCross" />
         </template>
       </el-table-column>
       <el-table-column label="杠杆" width="140">
@@ -121,7 +121,8 @@
       </el-table-column>
       <el-table-column label="策略参数" width="90" align="center">
         <template #default="scope">
-          <el-button link type="primary" @click="openParams(scope.row)">
+          <span v-if="isMaCross">固定参数</span>
+          <el-button v-else link type="primary" @click="openParams(scope.row)">
             {{ scope.row.paramsJson && scope.row.paramsJson !== '{}' ? '已配置' : '配置' }}
           </el-button>
         </template>
@@ -152,6 +153,7 @@ const emit = defineEmits<{
   (event: 'open-params', row: StrategySymbolBinding): void;
   (event: 'remove-symbol', id: number | string): void;
 }>();
+const isMaCross = computed(() => props.form.pluginCode === 'ma_cross_step');
 const symbolQuery = ref('');
 const visibleSymbols = computed(() => {
   const keyword = symbolQuery.value.trim().toUpperCase();

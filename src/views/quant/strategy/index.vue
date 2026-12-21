@@ -188,7 +188,15 @@
           <el-input :model-value="selectedPlugin?.name || ''" readonly />
         </el-form-item>
         <el-form-item label="插件参数 JSON">
-          <el-input v-model="form.paramsJson" :rows="3" type="textarea" />
+          <el-input
+            v-model="form.paramsJson"
+            :rows="3"
+            type="textarea"
+            :readonly="form.pluginCode === 'ma_cross_step'"
+          />
+          <div v-if="form.pluginCode === 'ma_cross_step'" class="form-tip">
+            MA5 与 MA60 实时交叉时，方向和价格均通过过滤才开仓。收盘确认趋势退出，止损和阶梯止盈实时生效。
+          </div>
         </el-form-item>
         <el-form-item label="登录账户授权" prop="userIds">
           <el-select
@@ -497,6 +505,16 @@ const handlePluginChange = (pluginCode: string) => {
   const plugin = plugins.value.find(item => item.code === pluginCode);
   form.pluginVersion = plugin?.version || '';
   form.paramsJson = JSON.stringify(plugin?.paramsExample || {}, null, 2);
+  if (pluginCode === 'ma_cross_step') {
+    if (form.defaultInterval !== '1h') form.defaultInterval = '15m';
+    form.defaultStopLossRatio = '0.05';
+    for (const row of symbolRows.value) {
+      if (row.intervalCode !== '1h') row.intervalCode = '15m';
+      row.stopLossRatio = '0.05';
+      row.paramsJson = form.paramsJson;
+    }
+    return;
+  }
   for (const row of symbolRows.value) {
     if (!row.paramsJson || row.paramsJson === '{}') row.paramsJson = form.paramsJson;
   }
