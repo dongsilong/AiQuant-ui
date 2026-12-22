@@ -59,8 +59,10 @@
       <template #header>
         <div class="flex justify-between items-center">
           <span>策略达标评估与开平仓详情</span>
-          <span role="status">{{ liveStatus }}</span>
-          <el-button icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
+          <div class="toolbar-actions">
+            <span role="status">{{ liveStatus }}</span>
+            <el-button icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
+          </div>
         </div>
       </template>
       <el-alert v-if="error" :title="error" type="error" :closable="false" class="mb-3" />

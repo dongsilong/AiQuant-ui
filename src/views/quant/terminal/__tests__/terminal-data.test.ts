@@ -19,10 +19,13 @@ import {
   positionSnapshotKey,
   retainVerifiedPositionLadders,
   protectionPrices,
+  replayProtectionSnapshot,
+  createBalanceHydrator, positionHydrationDue,
   protectionPriceLines,
   terminalMarketSubscriptions,
   slopeTelemetrySource,
   slopeBlockReasonLabel,
+  slopeStatusPresentation,
   updateOrders,
   updateProtectionOrders
 } from '../terminal-data';
@@ -55,6 +58,14 @@ describe('realtime slope telemetry source and readiness', () => {
     expect(slopeTelemetrySource({ instanceId: '42' })).toBe('RUNTIME');
     expect(slopeTelemetrySource({ instanceId: null })).toBe('MONITOR');
     expect(slopeTelemetrySource({ dataSource: 'MONITOR', instanceId: '42' })).toBe('MONITOR');
+  });
+
+  it('distinguishes decision, monitor, fallback, waiting and unavailable icons with exact labels', () => {
+    expect(slopeStatusPresentation({ dataSource: 'RUNTIME', status: 'CONNECTED' }, true, false)).toEqual({ kind: 'runtime', label: '策略决策' });
+    expect(slopeStatusPresentation({ dataSource: 'MONITOR', status: 'CONNECTED' }, true, false)).toEqual({ kind: 'monitor', label: '只读监控' });
+    expect(slopeStatusPresentation({ displaySource: 'MARK', status: 'CONNECTED' }, false, true)).toEqual({ kind: 'fallback', label: 'MARK行情展示 · 决策行情已过期' });
+    expect(slopeStatusPresentation({ status: 'CONNECTING', slopeBlockReason: 'STREAM_CONNECTING' }, false, false)).toEqual({ kind: 'waiting', label: '等待数据 · 行情连接中' });
+    expect(slopeStatusPresentation({ status: 'ERROR', slopeBlockReason: 'STREAM_ERROR' }, false, false)).toEqual({ kind: 'unavailable', label: '等待数据 · 行情流异常' });
   });
 
   it('provides actionable labels for unavailable slope inputs', () => {
@@ -174,6 +185,26 @@ describe('authoritative terminal position ladder', () => {
     expect(mergeAccountPosition(withLadder, { pa: '1' }).ladder).toBeNull();
     const reopened = new Map([[positionSnapshotKey(position.symbol, position.side), { revision: 2, row: position }]]);
     expect(mergePositionSnapshots([withLadder], reopened, 1)[0].ladder).toBeNull();
+  });
+});
+
+describe('independent position and balance hydration', () => {
+  it('does not wait for a slow balance, deduplicates it, and ignores a reply after account switch', async () => {
+    const lane = createBalanceHydrator(5000);
+    const updates: string[] = [];
+    let release!: (v: string) => void;
+    const slow = new Promise<string>(r => { release = r; });
+    lane.read(() => slow, () => true, value => updates.push(value), 1000);
+    lane.read(() => { throw Error('duplicate'); }, () => true, () => {}, 9000);
+    await Promise.resolve('positions:step2').then(v => updates.push(v));
+    expect(updates).toEqual(['positions:step2']);
+    lane.reset();
+    lane.read(() => Promise.resolve('new account'), () => true, v => updates.push(v), 9050);
+    release('old account');
+    await Promise.resolve(); await Promise.resolve();
+    expect(updates).toEqual(['positions:step2', 'new account']);
+    expect(positionHydrationDue(false, 10000, 9900, 9850, 5000)).toBe(14900);
+    expect(positionHydrationDue(true, 10000, 9900, 9850, 5000)).toBe(10850);
   });
 });
 
@@ -413,6 +444,7 @@ describe('terminal account data', () => {
 });
 
 const protection = {
+  purpose: 'STOP_LOSS' as const,
   symbol: 'PUMPUSDT',
   algoId: '123',
   clientAlgoId: 'protect',
@@ -465,8 +497,8 @@ describe('terminal protection and pagination', () => {
   });
 
   it('does not reclassify a manual stop based only on its client order prefix', () => {
-    expect(protectionPrices(position, [{ ...protection, clientAlgoId: 'QSTEP_manual', triggerPrice: '2.1' }]))
-      .toEqual({ takeProfit: [], stopLoss: ['2.1'] });
+    expect(protectionPrices(position, [{ ...protection, clientAlgoId: 'QSTEP_manual', purpose: null, triggerPrice: '2.1' }]))
+      .toEqual({ takeProfit: [], stopLoss: [], unclassified: ['2.1'] });
     expect(protectionPrices({ ...position, quantity: '0' }, [protection]))
       .toEqual({ takeProfit: [], stopLoss: [] });
   });
@@ -488,6 +520,24 @@ describe('terminal protection and pagination', () => {
         { ...protection, status: 'FINISHED', triggerPrice: '9' }
       ]).stopLoss
     ).toEqual(['1.8', '1.9']);
+  });
+  it('keeps a new raw STOP unclassified until exact exchange and intent identity matches', () => {
+    const raw = { s: protection.symbol, aid: protection.algoId, caid: protection.clientAlgoId,
+      ps: protection.positionSide, S: protection.side, o: 'STOP_MARKET', X: 'NEW', q: '100', tp: '1.82' };
+    const [event] = updateProtectionOrders([], raw, 1000);
+    expect(protectionPrices(position, [event])).toEqual({ takeProfit: [], stopLoss: [], unclassified: ['1.82'] });
+    const key = event.symbol + ':' + event.algoId;
+    const verified = { ...protection, purpose: 'LADDER_TAKE_PROFIT' as const };
+    const changes = new Map([[key, { row: event, revision: 2 }]]);
+    const [merged] = replayProtectionSnapshot([verified], changes, 1);
+    expect(protectionPrices(position, [merged])).toEqual({ takeProfit: ['1.82'], stopLoss: [] });
+    const [foreign] = replayProtectionSnapshot([{ ...verified, clientAlgoId: 'other' }], changes, 1);
+    expect(foreign.purpose).toBeUndefined();
+    const [differentSide] = replayProtectionSnapshot([{ ...verified, positionSide: 'SHORT' }], changes, 1);
+    expect(differentSide.purpose).toBeUndefined();
+    expect(replayProtectionSnapshot([verified], new Map([[key, { revision: 2 }]]), 1)).toEqual([]);
+    const [changedId] = updateProtectionOrders([verified], { ...raw, caid: 'different' }, 1000);
+    expect(changedId.purpose).toBeUndefined();
   });
   it('consumes algo updates independently of normal order IDs', () => {
     const raw = {

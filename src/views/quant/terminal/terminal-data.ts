@@ -10,6 +10,29 @@ import { addDecimal, compareDecimal, divideDecimal, multiplyDecimal } from '../c
 
 type RawFields = Record<string, unknown>;
 
+/** A balance read must not hold up a position/lifecycle refresh or duplicate an in-flight account read. */
+export function createBalanceHydrator(minIntervalMs: number) {
+  let active: object | undefined;
+  let lastStarted = -Infinity;
+  return {
+    reset() { active = undefined; lastStarted = -Infinity; },
+    read<T>(load: () => Promise<T>, current: () => boolean, apply: (value: T) => void, now: number) {
+      if (active || now - lastStarted < minIntervalMs) return;
+      const token = {};
+      active = token;
+      lastStarted = now;
+      void load().then(value => {
+        if (active === token && current()) apply(value);
+      }).catch(() => undefined).finally(() => { if (active === token) active = undefined; });
+    }
+  };
+}
+
+export function positionHydrationDue(urgent: boolean, now: number, normalStart: number, urgentStart: number,
+                                     normalInterval: number): number {
+  return urgent ? Math.max(now + 100, urgentStart + 1000) : Math.max(now + 250, normalStart + normalInterval);
+}
+
 /** Calculate bounded retry delay for account SSE reconnects. */
 export function accountStreamRetryDelay(retryCount: number, leaseNotOwned = false): number {
   const baseDelay = leaseNotOwned ? 5000 : 3000;
@@ -77,6 +100,25 @@ export function slopeBlockReasonLabel(reason: unknown): string {
     SLOPE_NOT_READY: '斜率未就绪'
   };
   return typeof reason === 'string' && labels[reason] ? labels[reason] : '数据暂不可用';
+}
+
+/** Presentation only: preserve decision/display source and reason in the icon tooltip. */
+export function slopeStatusPresentation(
+  row: { dataSource?: SlopeTelemetrySource; displaySource?: 'MARK' | 'TRADE_KLINE'; slopeBlockReason?: string; status: string },
+  decisionFresh: boolean,
+  fallbackFresh: boolean
+) {
+  const source = row.dataSource === 'RUNTIME' ? '策略决策' : row.dataSource === 'MONITOR' ? '只读监控' : '等待数据';
+  if (decisionFresh) {
+    return { kind: row.dataSource === 'RUNTIME' ? 'runtime' : row.dataSource === 'MONITOR' ? 'monitor' : 'waiting', label: source } as const;
+  }
+  if (fallbackFresh) {
+    const display = row.displaySource === 'MARK' ? 'MARK行情展示' : '行情展示';
+    return { kind: 'fallback', label: `${display} · 决策行情已过期` } as const;
+  }
+  const reason = row.slopeBlockReason || 'WAITING_FOR_MARKET';
+  const unavailable = row.status === 'ERROR' || row.status === 'DISCONNECTED';
+  return { kind: unavailable ? 'unavailable' : 'waiting', label: `${source} · ${slopeBlockReasonLabel(reason)}` } as const;
 }
 
 function numeric(value: unknown): number | undefined {
@@ -440,13 +482,16 @@ function protectionToken(value: string | undefined): string {
   return (value || '').trim().toUpperCase();
 }
 
-export function protectionPrices(position: PositionSnapshot, orders: ProtectionOrderSnapshot[]) {
+export function protectionPrices(position: PositionSnapshot, orders: ProtectionOrderSnapshot[]): {
+  takeProfit: string[]; stopLoss: string[]; unclassified?: string[]
+} {
   const direction = protectionToken(position.side);
   const sign = compareDecimal(position.quantity, '0');
   const closingSide = direction === 'SHORT' ? 'BUY' : direction === 'LONG' ? 'SELL'
     : direction === 'BOTH' && sign === -1 ? 'BUY' : direction === 'BOTH' && sign === 1 ? 'SELL' : undefined;
   const takeProfit: string[] = [];
   const stopLoss: string[] = [];
+  const unclassified: string[] = [];
   if (!closingSide || (sign !== 1 && sign !== -1)) return { takeProfit, stopLoss };
   for (const order of orders) {
     if (protectionToken(order.symbol) !== protectionToken(position.symbol) ||
@@ -459,12 +504,13 @@ export function protectionPrices(position: PositionSnapshot, orders: ProtectionO
     const destination = order.purpose === 'LADDER_TAKE_PROFIT' && ['STOP', 'STOP_MARKET'].includes(type)
       ? takeProfit
       : ['TAKE_PROFIT', 'TAKE_PROFIT_MARKET'].includes(type) ? takeProfit
-        : ['STOP', 'STOP_MARKET', 'TRAILING_STOP_MARKET'].includes(type) ? stopLoss : undefined;
+        : ['STOP', 'STOP_MARKET'].includes(type) ? (order.purpose === 'STOP_LOSS' ? stopLoss : unclassified)
+          : type === 'TRAILING_STOP_MARKET' ? stopLoss : undefined;
     if (destination && !destination.some(value => compareDecimal(value, order.triggerPrice) === 0)) {
       destination.push(order.triggerPrice);
     }
   }
-  return { takeProfit, stopLoss };
+  return unclassified.length ? { takeProfit, stopLoss, unclassified } : { takeProfit, stopLoss };
 }
 
 export function protectionPriceLines(
@@ -476,14 +522,35 @@ export function protectionPriceLines(
   for (const position of positions) {
     if (position.symbol.toUpperCase() !== symbol.toUpperCase() || compareDecimal(position.quantity, '0') === 0) continue;
     const prices = protectionPrices(position, orders);
-    for (const [kind, values] of Object.entries(prices) as Array<['takeProfit' | 'stopLoss', string[]]>) {
-      for (const rawValue of values) {
+    for (const kind of ['takeProfit', 'stopLoss'] as const) {
+      for (const rawValue of prices[kind]) {
         const value = Number(rawValue);
         if (Number.isFinite(value) && value > 0) lines.set(`${kind}:${value}`, { value, kind });
       }
     }
   }
   return [...lines.values()];
+}
+
+function verifiedPurpose(row: ProtectionOrderSnapshot, fact?: ProtectionOrderSnapshot) {
+  if (!fact?.purpose || !row.clientAlgoId || row.clientAlgoId !== fact.clientAlgoId ||
+    row.algoId !== fact.algoId || row.symbol !== fact.symbol || row.positionSide !== fact.positionSide ||
+    row.type !== fact.type || row.side !== fact.side ||
+    (row.positionSide === 'BOTH' && !row.reduceOnly && !row.closePosition)) return undefined;
+  return fact.purpose;
+}
+
+/** Reapply stream states (and cancellation tombstones) without discarding a verified purpose. */
+export function replayProtectionSnapshot(rows: ProtectionOrderSnapshot[],
+    changes: ReadonlyMap<string, { revision: number; row?: ProtectionOrderSnapshot }>, revision: number) {
+  const snapshot = new Map(rows.map(row => [row.symbol + ':' + row.algoId, row]));
+  for (const [key, change] of changes) {
+    if (change.revision <= revision) continue;
+    if (!change.row) { snapshot.delete(key); continue; }
+    const purpose = verifiedPurpose(change.row, snapshot.get(key)) ?? change.row.purpose;
+    snapshot.set(key, { ...change.row, purpose });
+  }
+  return [...snapshot.values()];
 }
 
 export function updateProtectionOrders(
@@ -497,8 +564,7 @@ export function updateProtectionOrders(
   if (['CANCELED', 'CANCELLED', 'EXPIRED', 'REJECTED', 'FINISHED', 'TRIGGERED'].includes(String(raw.X)))
     return remaining;
   const previous = rows.find(row => row.symbol === raw.s && row.algoId === id);
-  return [
-    {
+  const row: ProtectionOrderSnapshot = {
       ...previous,
       symbol: String(raw.s),
       algoId: id,
@@ -512,7 +578,7 @@ export function updateProtectionOrders(
       updateTime: new Date(time).toISOString(),
       reduceOnly: typeof raw.R === 'boolean' ? raw.R : previous?.reduceOnly,
       closePosition: typeof raw.cp === 'boolean' ? raw.cp : previous?.closePosition
-    },
-    ...remaining
-  ];
+  };
+  row.purpose = verifiedPurpose(row, previous);
+  return [row, ...remaining];
 }

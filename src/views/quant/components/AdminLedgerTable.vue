@@ -51,10 +51,13 @@
             <span class="panel-kicker">Quant Ledger</span>
             <h3>{{ title }}</h3>
           </div>
-          <span v-if="liveHistory" role="status">{{ liveStatus }}</span>
-          <el-button :loading="loading" icon="Refresh" plain type="primary" @click="load()">刷新</el-button>
+          <div class="toolbar-actions">
+            <span v-if="liveHistory" role="status">{{ liveStatus }}</span>
+            <el-button :loading="loading" icon="Refresh" plain type="primary" @click="load()">刷新</el-button>
+          </div>
         </div>
       </template>
+      <el-alert v-if="loadError" :title="loadError" type="warning" :closable="false" show-icon />
       <el-table v-loading="loading" class="data-table" :data="rows" border @sort-change="handleSortChange">
         <el-table-column type="index" label="序号" width="80" align="center">
           <template #default="scope">{{ (query.pageNum - 1) * query.pageSize + scope.$index + 1 }}</template>
@@ -122,6 +125,7 @@ const props = defineProps<{
   liveHistory?: boolean;
 }>();
 const loading = ref(false);
+const loadError = ref('');
 const rows = ref<LedgerRow[]>([]);
 const total = ref(0);
 const query = reactive<PageQuery & Record<string, string | number | undefined>>({ pageNum: 1, pageSize: 10 });
@@ -132,6 +136,8 @@ const filters = computed(() => props.filters || []);
 const applied = ref<{ pageNum: number; pageSize: number } & Record<string, string | number | undefined>>();
 let generation = 0;
 let catchUp = false;
+let successfulQueryKey: string | undefined;
+let successfulScopeKey: string | undefined;
 const load = async (automatic = false) => {
   if (automatic && !applied.value) return;
   if (automatic && loading.value) {
@@ -147,11 +153,32 @@ const load = async (automatic = false) => {
     }
     applied.value = { ...query };
   }
+  const requested = { ...(applied.value || query) };
+  const entries = Object.entries(requested).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b));
+  const key = JSON.stringify(entries);
+  const scopeKey = JSON.stringify(entries.filter(([name]) => name !== 'pageNum' && name !== 'pageSize'));
+  if (successfulQueryKey !== key) {
+    successfulQueryKey = undefined;
+    rows.value = [];
+  }
+  // Keep the last known count while changing pages; zero makes el-pagination clamp to page 1.
+  if (successfulScopeKey !== scopeKey) {
+    successfulScopeKey = undefined;
+    total.value = 0;
+  }
   try {
-    const result = await props.loadPage({ ...(applied.value || query) }, automatic);
+    const result = await props.loadPage(requested, automatic);
     if (current !== generation) return;
     rows.value = (result.data?.rows || []) as LedgerRow[];
     total.value = result.data?.total || 0;
+    successfulQueryKey = key;
+    successfulScopeKey = scopeKey;
+    loadError.value = '';
+  } catch {
+    if (current !== generation) return;
+    loadError.value = successfulQueryKey === key
+      ? '刷新失败，显示上次查询结果'
+      : '查询失败，请刷新重试';
   } finally {
     if (current === generation) {
       loading.value = false;

@@ -282,12 +282,12 @@
                   }}
                 </template>
               </el-table-column>
-              <el-table-column label="当前阶梯" min-width="80" align="center">
+              <el-table-column label="当前阶梯" min-width="100" align="center">
                 <template #default="scope">
                   {{ scope.row.highestStep === undefined ? scope.row.ladderUnavailableLabel : scope.row.highestStep > 0 ? `${scope.row.highestStep}阶` : '未达到' }}
                 </template>
               </el-table-column>
-              <el-table-column label="已确认阶梯" min-width="90" align="center">
+              <el-table-column label="已确认阶梯" min-width="100" align="center">
                 <template #default="scope">
                   {{ scope.row.confirmedProtectionStep === undefined ? scope.row.ladderUnavailableLabel : scope.row.confirmedProtectionStep > 0 ? `${scope.row.confirmedProtectionStep}阶` : '未确认' }}
                 </template>
@@ -310,7 +310,7 @@
               </el-table-column>
               <el-table-column label="操作" width="80" align="center">
                 <template #default="scope">
-                  <el-button v-hasPermi="['quant:position:close']" link type="danger" @click="close(scope.row)">平仓</el-button>
+                  <el-button v-hasPermi="['quant:position:close']" :disabled="!accountSnapshotAvailable" link type="danger" @click="close(scope.row)">平仓</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -450,18 +450,17 @@
                 v-else-if="slopeMaDirection(scope.row as SlopeRow) === 'DOWN'"
                 class="slope-ma-direction slope-ma-down"
               > ↓</span>
-              <small class="slope-data-source">
-                {{ isSlopeFresh(scope.row as SlopeRow)
-                  ? (scope.row.dataSource === 'RUNTIME' ? '策略决策' : scope.row.dataSource === 'MONITOR' ? '只读监控' : '等待数据')
-                  : isSlopeDisplayFallbackFresh(scope.row as SlopeRow)
-                    ? (scope.row.displaySource === 'MARK' ? 'MARK行情展示' : '行情展示')
-                    : (scope.row.dataSource === 'RUNTIME' ? '策略决策' : scope.row.dataSource === 'MONITOR' ? '只读监控' : '等待数据') }}
-                <template v-if="!isSlopeFresh(scope.row as SlopeRow)">
-                  · {{ isSlopeDisplayFallbackFresh(scope.row as SlopeRow)
-                    ? '决策行情已过期'
-                    : slopeBlockReasonLabel(scope.row.slopeBlockReason || 'WAITING_FOR_MARKET') }}
-                </template>
-              </small>
+              <el-tooltip :content="slopeStatus(scope.row as SlopeRow).label" placement="top">
+                <el-icon
+                  class="slope-status-icon"
+                  :class="'slope-status-' + slopeStatus(scope.row as SlopeRow).kind"
+                  role="img"
+                  tabindex="0"
+                  :aria-label="slopeStatus(scope.row as SlopeRow).label"
+                >
+                  <component :is="slopeStatusIcons[slopeStatus(scope.row as SlopeRow).kind]" />
+                </el-icon>
+              </el-tooltip>
             </template>
           </el-table-column>
           <!--<el-table-column label="状态" min-width="130" align="center">
@@ -491,6 +490,7 @@
 import { formatQuantDate, formatQuantLocalTime, formatQuantTime, getQuantTimeZone, setQuantServerTimeZone, setQuantTimeZone } from '@/utils/quant-time';
 import { ref, reactive, computed, watch, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick, shallowRef, toRefs } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { CircleCheckFilled, View, WarningFilled, Clock, CircleCloseFilled } from '@element-plus/icons-vue';
 import { init, dispose, type Chart, type KLineData } from 'klinecharts';
 import { getToken, removeToken } from '@/utils/auth';
 import { useDict } from '@/utils/dict';
@@ -518,9 +518,9 @@ import {
 // Utils
 import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
-  updateProtectionOrders, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot, needsPositionLadderHydration,
+  updateProtectionOrders, replayProtectionSnapshot, createBalanceHydrator, positionHydrationDue, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot, needsPositionLadderHydration,
   positionSnapshotKey, retainVerifiedPositionLadders, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
-  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeBlockReasonLabel
+  terminalMarketSubscriptions, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeStatusPresentation
 } from './terminal-data';
 
 const { quant_kline_period, quant_indicator, quant_position_direction } = toRefs<any>(
@@ -588,6 +588,29 @@ const protectionError = ref('');
 const protectionLoaded = ref(false);
 let lastProtectionReadAt = 0;
 const PROTECTION_RECHECK_MS = 60000;
+let purposeRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+let lastPurposeRefresh = 0;
+function requestProtectionPurpose(retryWhenUnclassified = true) {
+  if (!terminalForeground || purposeRefreshTimer) return;
+  const generation = dataGeneration;
+  purposeRefreshTimer = setTimeout(async () => {
+    purposeRefreshTimer = undefined;
+    if (!terminalForeground || generation !== dataGeneration) return;
+    if (protectionLoading.value) { lastPurposeRefresh = Date.now(); requestProtectionPurpose(retryWhenUnclassified); return; }
+    lastPurposeRefresh = Date.now();
+    await loadProtectionOrders(true);
+    // The exchange event can beat the local intent commit. One bounded follow-up, never unbounded polling.
+    if (retryWhenUnclassified && terminalForeground && generation === dataGeneration &&
+        protectionOrders.value.some(order => !order.purpose && ['STOP', 'STOP_MARKET'].includes(order.type))) {
+      requestProtectionPurpose(false);
+    }
+  }, Math.max(250, lastPurposeRefresh + 5000 - Date.now()));
+}
+function clearPurposeRefresh() {
+  if (purposeRefreshTimer) clearTimeout(purposeRefreshTimer);
+  purposeRefreshTimer = undefined;
+  lastPurposeRefresh = 0;
+}
 const protectionLoading = ref(false);
 const tradeQuery = reactive<PageQuery>({ pageNum: 1, pageSize: 5 });
 const tradeTotal = ref(0);
@@ -648,6 +671,9 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let accountRetryTimer: ReturnType<typeof setTimeout> | undefined;
 let accountRetryCount = 0;
 let dataRequestController: AbortController | undefined;
+let terminalActive = false;
+let terminalForeground = false;
+let loadedAccountKey: string | undefined;
 let symbolSearchController: AbortController | undefined;
 let symbolSwitchController: AbortController | undefined;
 let slopeStreams: SseConnection[] = [];
@@ -840,8 +866,12 @@ const orderRows = computed(() => [
 
 const protectionDisplay = (row: unknown, kind: 'takeProfit' | 'stopLoss') => {
   const position = row as PositionSnapshot;
-  const prices = protectionPrices(position, protectionOrders.value)[kind];
-  const labels = prices.map(value => formatQuantPrice(position.symbol, value));
+  const prices = protectionPrices(position, protectionOrders.value);
+  const labels = prices[kind].map(value => formatQuantPrice(position.symbol, value));
+  // A raw STOP_MARKET is a real order, but not necessarily a strategy hard stop.
+  if (kind === 'takeProfit' && prices.unclassified?.length) {
+    labels.push('用途待核实：' + prices.unclassified.map(value => formatQuantPrice(position.symbol, value)).join('、'));
+  }
   if (protectionError.value) return labels.length ? `${labels.join('、')}（上次确认）` : '待核实';
   if (!protectionLoaded.value) return '加载中';
   return labels.join('、') || '未挂载';
@@ -1061,15 +1091,16 @@ function toggleIndicator(value: string) {
 // ==================== 数据加载与处理逻辑 ====================
 async function refreshPositionHistories() {
   const id = credentialId.value;
-  if (!id) return;
+  if (!terminalForeground || !id) return;
+  const generation = dataGeneration;
   if (positionHistoryRefreshing) {
     positionHistoryRefreshPending = true;
     return;
   }
   positionHistoryRefreshing = true;
   try {
-    const response = await listStrategyPositionStates({ pageNum: 1, pageSize: 100, credentialId: id });
-    if (String(credentialId.value) === String(id))
+    const response = await listStrategyPositionStates({ pageNum: 1, pageSize: 100, credentialId: id }, dataRequestController?.signal);
+    if (generation === dataGeneration && String(credentialId.value) === String(id))
       positionHistories.value = mergePositionHistories(response.data?.rows || []);
   } catch {
     // Keep the last confirmed peak values visible if the history refresh temporarily fails.
@@ -1086,14 +1117,20 @@ let positionHistoryRefreshing = false;
 let positionHistoryRefreshPending = false;
 let hydrationTimer: ReturnType<typeof setTimeout> | undefined;
 let hydrationRunning = false;
+let hydrationUrgent = false;
+let hydrationTimerDue = 0;
+let hydrationUrgentStartedAt = 0;
+let hydrationBalanceNeeded = false;
 let hydrationPending = false;
 let hydrationPositionRevisionFloor = Number.MAX_SAFE_INTEGER;
 let hydrationLastStartedAt = 0;
 const HYDRATION_MIN_INTERVAL_MS = 5000;
+const hydrationBalance = createBalanceHydrator(HYDRATION_MIN_INTERVAL_MS);
 let positionDeferredRetryTimer: ReturnType<typeof setTimeout> | undefined;
 let positionDeferredRetryCount = 0;
 
 function scheduleDeferredPositionRetry(error: unknown) {
+  if (!terminalForeground) return;
   const response = (error as { response?: { status?: number; headers?: Record<string, unknown> } })?.response;
   if (response?.status !== 503 || positionDeferredRetryCount >= 5 || positionDeferredRetryTimer) return;
   const headers = response.headers;
@@ -1194,7 +1231,7 @@ function applyPositionPerformanceEvent(event: any) {
   if (event.positionCycleKey && (!old || row.highestStep !== old.highestStep ||
       row.confirmedProtectionStep !== old.confirmedProtectionStep) &&
       positions.value.some(position => position.symbol === event.symbol)) {
-    scheduleAccountHydration();
+    scheduleAccountHydration(positionRevision, true, true);
   }
 }
 
@@ -1206,43 +1243,64 @@ function closeMarketStream() {
 }
 
 // Hydrate fields absent from ACCOUNT_UPDATE after a position changes; coalesce bursts without REST polling.
-function scheduleAccountHydration(positionRevisionBeforeEvent = positionRevision, retryLadderMerge = true) {
+function scheduleAccountHydration(positionRevisionBeforeEvent = positionRevision, retryLadderMerge = true, urgent = false) {
+  if (!terminalForeground) return;
   hydrationPositionRevisionFloor = Math.min(hydrationPositionRevisionFloor, positionRevisionBeforeEvent);
   hydrationPending = true;
-  if (hydrationRunning || hydrationTimer) return;
-  const nextAllowedAt = hydrationLastStartedAt + HYDRATION_MIN_INTERVAL_MS;
-  const delay = Math.max(250, nextAllowedAt - Date.now());
+  hydrationUrgent ||= urgent;
+  hydrationBalanceNeeded ||= !urgent;
+  armAccountHydration(retryLadderMerge);
+}
+
+function readHydrationBalance(id: string | number, generation: number, signal?: AbortSignal) {
+  const revision = accountRevision;
+  hydrationBalance.read(() => getAccountSnapshot(id, signal),
+    () => generation === dataGeneration && revision === accountRevision && !signal?.aborted && terminalForeground,
+    response => { account.value = response.data; }, Date.now());
+}
+
+function armAccountHydration(retryLadderMerge: boolean) {
+  if (hydrationRunning || !terminalForeground || !hydrationPending) return;
+  const now = Date.now();
+  // Coalesce ordinary account updates at 5 s. Verified step/protection changes wake the position lane sooner.
+  const due = positionHydrationDue(hydrationUrgent, now, hydrationLastStartedAt, hydrationUrgentStartedAt, HYDRATION_MIN_INTERVAL_MS);
+  if (hydrationTimer && hydrationTimerDue <= due) return;
+  if (hydrationTimer) clearTimeout(hydrationTimer);
+  hydrationTimerDue = due;
   hydrationTimer = setTimeout(async () => {
     hydrationTimer = undefined;
     const id = credentialId.value;
-    if (!id) return;
+    if (!id || !terminalForeground) return;
     const generation = dataGeneration;
+    const signal = dataRequestController?.signal;
     hydrationLastStartedAt = Date.now();
-    const revision = accountRevision;
+    if (hydrationUrgent) hydrationUrgentStartedAt = hydrationLastStartedAt;
+    if (hydrationBalanceNeeded) readHydrationBalance(id, generation, signal);
+    hydrationUrgent = false;
+    hydrationBalanceNeeded = false;
     const snapshotPositionRevision = hydrationPositionRevisionFloor === Number.MAX_SAFE_INTEGER ? positionRevision : hydrationPositionRevisionFloor;
     hydrationPositionRevisionFloor = Number.MAX_SAFE_INTEGER;
     hydrationPending = false;
     hydrationRunning = true;
     let verifyLadderAgain = false;
     try {
-      const [a, p] = await Promise.allSettled([getAccountSnapshot(id), listTerminalPositions(id)]);
-      if (generation !== dataGeneration) return;
-      if (a.status === 'fulfilled' && revision === accountRevision) account.value = a.value.data;
-      if (p.status === 'fulfilled') {
-        clearDeferredPositionRetry();
-        const snapshot = p.value.data || [];
-        positions.value = mergePositionSnapshots(snapshot, positionEventChanges, snapshotPositionRevision);
-        verifyLadderAgain = retryLadderMerge && needsPositionLadderHydration(snapshot, positions.value);
-        accountSnapshotAvailable.value = true;
-        renderOverlays();
-      } else {
-        scheduleDeferredPositionRetry(p.reason);
-      }
+      const result = await listTerminalPositions(id, undefined, signal);
+      if (generation !== dataGeneration || signal?.aborted || !terminalForeground) return;
+      clearDeferredPositionRetry();
+      const snapshot = result.data || [];
+      positions.value = mergePositionSnapshots(snapshot, positionEventChanges, snapshotPositionRevision);
+      verifyLadderAgain = retryLadderMerge && needsPositionLadderHydration(snapshot, positions.value);
+      accountSnapshotAvailable.value = true;
+      renderOverlays();
+    } catch (error) {
+      if (generation === dataGeneration && !signal?.aborted && terminalForeground) scheduleDeferredPositionRetry(error);
     } finally {
       hydrationRunning = false;
-      if (hydrationPending || verifyLadderAgain) scheduleAccountHydration(positionRevision, !verifyLadderAgain);
+      if (generation === dataGeneration && verifyLadderAgain) hydrationPending = true;
+      // Do not erase urgent events received during this read or promote a stale account's retry.
+      if (hydrationPending) armAccountHydration(!verifyLadderAgain);
     }
-  }, delay);
+  }, Math.max(0, due - now));
 }
 
 async function loadTrades() {
@@ -1284,14 +1342,7 @@ async function loadProtectionOrders(force = false) {
   try {
     const response = await listProtectionOrders(id, undefined, dataRequestController?.signal);
     if (generation !== dataGeneration || requestId !== protectionRequest) return;
-    const snapshot = new Map((response.data || []).map(row => [`${row.symbol}:${row.algoId}`, row]));
-    // Replay only updates received during this query, including cancellation tombstones.
-    for (const [key, change] of protectionChanges) {
-      if (change.revision <= revision) continue;
-      if (change.row) snapshot.set(key, change.row);
-      else snapshot.delete(key);
-    }
-    protectionOrders.value = [...snapshot.values()];
+    protectionOrders.value = replayProtectionSnapshot(response.data || [], protectionChanges, revision);
     protectionError.value = '';
     protectionLoaded.value = true;
     renderOverlays();
@@ -1577,6 +1628,7 @@ function selectedMarketRunMode() {
 }
 
 function connect() {
+  if (!terminalForeground) return;
   const runMode = selectedMarketRunMode();
   const subscriptions = terminalMarketSubscriptions({ symbol: symbol.value, interval: interval.value }, positions.value);
   const key = `${runMode}|${subscriptions.map(item => `${item.symbol}:${item.interval}`).join(',')}`;
@@ -1644,7 +1696,7 @@ watch(
     dailyAccountBaseline.value = null;
     dailyBaselineRequest++;
     if (dailyBaselineRefreshTimer) clearTimeout(dailyBaselineRefreshTimer);
-    if (credentialId.value !== undefined) {
+    if (terminalForeground && credentialId.value !== undefined) {
       void refreshDailyBaseline(credentialId.value, day, dataGeneration);
     }
   }
@@ -1706,9 +1758,16 @@ function applyRawAccountEvent(rawJson: string | undefined) {
       if (!Number.isFinite(time) || time < (lastProtectionEvents.get(key) || 0)) return;
       lastProtectionEvents.set(key, time);
       protectionRevision++;
+      const existed = protectionOrders.value.some(item => (item.symbol + ':' + item.algoId) === key);
       protectionOrders.value = updateProtectionOrders(protectionOrders.value, raw.o, time);
       const row = protectionOrders.value.find(item => `${item.symbol}:${item.algoId}` === key);
       protectionChanges.set(key, { revision: protectionRevision, row });
+      if (!existed && row && !row.purpose && ['STOP', 'STOP_MARKET'].includes(row.type)) requestProtectionPurpose();
+      // A protection change can precede the persisted ladder step; refresh its authoritative projection.
+      if (positions.value.some(position => position.symbol === raw.o.s &&
+          (!raw.o.ps || raw.o.ps === "BOTH" || directionCode(position) === raw.o.ps))) {
+        scheduleAccountHydration(positionRevision, true, true);
+      }
     }
   } catch {
     // 保留 SSE 连接，等待下一条有效事件或 REST 恢复快照。
@@ -1723,24 +1782,23 @@ async function refreshPositionsAfterAccountReconnect() {
   const snapshotRevision = positionRevision;
   const accountRevisionBeforeRequest = accountRevision;
   const signal = dataRequestController?.signal;
-  const [accountResult, positionsResult] = await Promise.allSettled([
-    getAccountSnapshot(id, signal),
-    listTerminalPositions(id, undefined, signal)
-  ]);
-  if (generation !== dataGeneration || request !== positionSnapshotRequest) return;
-  if (accountResult.status === 'fulfilled' && accountRevisionBeforeRequest === accountRevision) {
-    account.value = accountResult.value.data;
-  }
-  if (positionsResult.status === 'fulfilled') {
+  const isCurrent = () => generation === dataGeneration && request === positionSnapshotRequest && !signal?.aborted && terminalForeground;
+  void getAccountSnapshot(id, signal).then(response => {
+    if (isCurrent() && accountRevisionBeforeRequest === accountRevision) account.value = response.data;
+  }).catch(() => undefined);
+  try {
+    const response = await listTerminalPositions(id, undefined, signal);
+    if (!isCurrent()) return;
     clearDeferredPositionRetry();
-    positions.value = mergePositionSnapshots(positionsResult.value.data || [], positionEventChanges, snapshotRevision);
+    positions.value = mergePositionSnapshots(response.data || [], positionEventChanges, snapshotRevision);
     accountSnapshotAvailable.value = true;
     renderOverlays();
     connect();
     void loadProtectionOrders(true);
-  } else {
+  } catch (error) {
+    if (!isCurrent()) return;
     accountSnapshotAvailable.value = false;
-    scheduleDeferredPositionRetry(positionsResult.reason);
+    scheduleDeferredPositionRetry(error);
   }
 }
 
@@ -1748,7 +1806,7 @@ function connectAccountStream() {
   accountStream?.close();
   if (accountRetryTimer) clearTimeout(accountRetryTimer);
   accountRetryTimer = undefined;
-  if (!credentialId.value) return;
+  if (!terminalForeground || !credentialId.value) return;
   lastAccountEvents.clear();
   positionSnapshotRequest++;
   const generation = dataGeneration;
@@ -1780,7 +1838,7 @@ function connectAccountStream() {
           const reconnectedSnapshot = hasReceivedSnapshot;
           hasReceivedSnapshot = true;
           if (!protectionLoading.value) void loadProtectionOrders();
-          void refreshPositionHistories();
+          if (reconnectedSnapshot) void refreshPositionHistories();
           const changed = snapshotRevision !== accountRevision;
           if (event.accountSnapshotAvailable && event.account && !changed) account.value = event.account;
           if (reconnectedSnapshot) {
@@ -1803,7 +1861,6 @@ function connectAccountStream() {
           if (changed) scheduleAccountHydration(snapshotPositionRevision);
           applyRawAccountEvent(event.rawJson);
         } else if (event.type === 'CONNECTED') {
-          void refreshPositionHistories();
           // The initial CONNECTED is followed by the controller's initial SNAPSHOT.
           // A later CONNECTED means the exchange private stream itself was rebuilt.
           if (hasReceivedSnapshot) {
@@ -1918,6 +1975,10 @@ function isSlopeDisplayFallbackFresh(row: SlopeRow): boolean {
     && compareDecimal(row.displayCurrentPrice, '0') === 1 && Number.isFinite(row.displayDegrees);
 }
 
+const slopeStatusIcons = { runtime: CircleCheckFilled, monitor: View, fallback: WarningFilled, waiting: Clock, unavailable: CircleCloseFilled };
+const slopeStatus = (row: SlopeRow) =>
+  slopeStatusPresentation(row, isSlopeFresh(row), isSlopeDisplayFallbackFresh(row));
+
 function isSlopeMaFresh(row: SlopeRow): boolean {
   return row.maReady === true && row.maReceivedAtLocal !== undefined
     && now.value - row.maReceivedAtLocal < (row.maFreshForMillis ?? 0);
@@ -1964,7 +2025,7 @@ watch(now, current => {
 
 function connectSlopeStream() {
   closeSlopeStream(false);
-  if (!slopePanelVisible.value || !slopeStrategyId.value || !credentialId.value || !slopeRows.value.length) return;
+  if (!terminalForeground || !slopePanelVisible.value || !slopeStrategyId.value || !credentialId.value || !slopeRows.value.length) return;
   const generation = slopeStreamGeneration;
   slopeRows.value.forEach(row => clearSlopeSnapshot(row, 'CONNECTING', true));
 
@@ -2261,6 +2322,11 @@ async function refreshAccountData() {
 // ==================== 数据加载主流程 ====================
 
 async function loadData() {
+  if (!terminalForeground) return;
+  const id = credentialId.value;
+  const accountKey = id == null ? undefined : String(id);
+  const keepAccount = accountKey !== undefined && loadedAccountKey === accountKey;
+  loadedAccountKey = accountKey;
   symbolSwitchController?.abort();
   symbolSwitchController = undefined;
   dataRequestController?.abort();
@@ -2283,7 +2349,7 @@ async function loadData() {
   tradePending.value = false;
   liveTrades.value = [];
   tradeLoading.value = false;
-  protectionOrders.value = [];
+  if (!keepAccount) protectionOrders.value = [];
   protectionLoaded.value = false;
   lastProtectionReadAt = 0;
   protectionLoading.value = false;
@@ -2299,8 +2365,13 @@ async function loadData() {
   accountRetryCount = 0;
   if (retryTimer) clearTimeout(retryTimer);
   clearDeferredPositionRetry();
+  clearPurposeRefresh();
   if (hydrationTimer) clearTimeout(hydrationTimer);
   hydrationTimer = undefined;
+  hydrationUrgent = false;
+  hydrationBalanceNeeded = false;
+  hydrationUrgentStartedAt = 0;
+  hydrationBalance.reset();
   hydrationPending = false;
   hydrationPositionRevisionFloor = Number.MAX_SAFE_INTEGER;
   hydrationLastStartedAt = 0;
@@ -2310,19 +2381,20 @@ async function loadData() {
   lastOrderEvents.clear();
   ordersError.value = '';
   tradesError.value = '';
-  const id = credentialId.value;
   const baselineDay = shanghaiDateKey(now.value);
+  if (!keepAccount || dailyBaselineDay.value !== baselineDay) dailyAccountBaseline.value = null;
   dailyBaselineDay.value = baselineDay;
-  dailyAccountBaseline.value = null;
   dailyBaselineRequest++;
   if (dailyBaselineRefreshTimer) clearTimeout(dailyBaselineRefreshTimer);
 
   captureChartViewport();
   price.value = undefined;
-  positions.value = [];
-  account.value = undefined;
-  positionHistories.value = [];
-  positionMarketMarks.value = new Map();
+  if (!keepAccount) {
+    positions.value = [];
+    account.value = undefined;
+    positionHistories.value = [];
+    positionMarketMarks.value = new Map();
+  }
   accountSnapshotAvailable.value = false;
   orders.value = [];
   trades.value = [];
@@ -2333,17 +2405,18 @@ async function loadData() {
     await marketRequest;
     return;
   }
+  const accountRequest = loadAccountData(id, generation, signal);
   connectAccountStream();
   if (activeTab.value === 'orders') {
     void loadOpenOrders();
-    void loadProtectionOrders();
   } else if (activeTab.value === 'trades') {
     void loadTrades();
   }
 
-  await Promise.all([marketRequest, loadAccountData(id, generation, signal)]);
+  await Promise.all([marketRequest, accountRequest]);
 }
 async function refresh() {
+  if (!terminalForeground) return;
   const requestId = ++refreshRequest;
   loading.value = true;
   try {
@@ -2447,6 +2520,7 @@ function cancel(row: unknown) {
 }
 
 function close(row: unknown) {
+  if (!accountSnapshotAvailable.value) return;
   const position = row as PositionSnapshot;
   if (!credentialId.value) return;
   const quantity = exactCloseQuantity(position.quantity);
@@ -2504,13 +2578,13 @@ let positionReconcileRunning = false;
 
 async function reconcilePositionsFromExchange() {
   const id = credentialId.value;
-  if (!id || !accountSnapshotAvailable.value || positionReconcileRunning) return;
+  if (!terminalForeground || !id || !accountSnapshotAvailable.value || positionReconcileRunning) return;
   const generation = dataGeneration;
   const request = ++positionReconcileRequest;
   const snapshotRevision = positionRevision;
   positionReconcileRunning = true;
   try {
-    const response = await listTerminalPositions(id);
+    const response = await listTerminalPositions(id, undefined, dataRequestController?.signal);
     if (generation !== dataGeneration || request !== positionReconcileRequest || !accountSnapshotAvailable.value) return;
     positions.value = mergePositionSnapshots(response.data || [], positionEventChanges, snapshotRevision);
     if (positions.value.length && Date.now() - lastProtectionReadAt >= PROTECTION_RECHECK_MS) {
@@ -2524,7 +2598,53 @@ async function reconcilePositionsFromExchange() {
   }
 }
 
+function syncTerminalForeground() {
+  const foreground = terminalActive && !document.hidden;
+  if (foreground === terminalForeground) return;
+  terminalForeground = foreground;
+  if (foreground) {
+    if (credentials.value.length) void refresh();
+    if (slopePanelVisible.value) {
+      if (slopeRows.value.length) connectSlopeStream();
+      else void openSlopePanel();
+    }
+    return;
+  }
+
+  // A cached or hidden terminal must not keep HTTP/1.1 connections or background reads alive.
+  dataGeneration++;
+  refreshRequest++;
+  dataRequestController?.abort();
+  symbolSwitchController?.abort();
+  slopeLoadGeneration++;
+  slopeLoadController?.abort();
+  loading.value = false;
+  chartLoading.value = false;
+  accountSnapshotAvailable.value = false;
+  closeMarketStream();
+  accountStream?.close();
+  accountStream = undefined;
+  closeSlopeStream(false);
+  if (accountRetryTimer) clearTimeout(accountRetryTimer);
+  accountRetryTimer = undefined;
+  clearPurposeRefresh();
+  if (hydrationTimer) clearTimeout(hydrationTimer);
+  hydrationTimer = undefined;
+  hydrationUrgent = false;
+  hydrationBalanceNeeded = false;
+  hydrationUrgentStartedAt = 0;
+  hydrationBalance.reset();
+  hydrationPending = false;
+  positionHistoryRefreshPending = false;
+  if (dailyBaselineRefreshTimer) clearTimeout(dailyBaselineRefreshTimer);
+  clearDeferredPositionRetry();
+}
+
 onMounted(() => {
+  // Initial data loading starts once credentials arrive; activation only resumes a paused page.
+  terminalActive = true;
+  terminalForeground = !document.hidden;
+  document.addEventListener('visibilitychange', syncTerminalForeground);
   clock = setInterval(() => (now.value = Date.now()), 1000);
   positionReconcileTimer = setInterval(() => void reconcilePositionsFromExchange(), 30000);
   if (chartRef.value) {
@@ -2554,11 +2674,14 @@ onMounted(() => {
 });
 
 onDeactivated(() => {
-  // 切走时仅记录视口，不再销毁实例，避免闪烁与事件丢失
+  terminalActive = false;
+  syncTerminalForeground();
   captureChartViewport();
 });
 
 onActivated(() => {
+  terminalActive = true;
+  syncTerminalForeground();
   // 切回时，等待 DOM 排版稳定后执行 resize 与视口恢复
   void nextTick(() => {
     requestAnimationFrame(() => {
@@ -2571,6 +2694,9 @@ onActivated(() => {
 });
 
 onBeforeUnmount(() => {
+  terminalActive = false;
+  syncTerminalForeground();
+  document.removeEventListener('visibilitychange', syncTerminalForeground);
   dataGeneration++;
   slopeLoadGeneration++;
   slopeLoadController?.abort();
@@ -2583,6 +2709,7 @@ onBeforeUnmount(() => {
   symbolSearchController?.abort();
   symbolSearchController = undefined;
   hydrationPending = false;
+  clearPurposeRefresh();
   if (hydrationTimer) clearTimeout(hydrationTimer);
   marketStreams.forEach(connection => connection.close());
   marketStreams = [];
@@ -2837,6 +2964,17 @@ onBeforeUnmount(() => {
   font-size: 11px;
   line-height: 1.3;
 }
+.slope-status-icon {
+  margin-left: 4px;
+  vertical-align: middle;
+  font-size: 14px;
+  cursor: help;
+}
+.slope-status-runtime { color: var(--el-color-success); }
+.slope-status-monitor { color: var(--el-color-primary); }
+.slope-status-fallback { color: var(--el-color-warning); }
+.slope-status-waiting { color: var(--el-text-color-secondary); }
+.slope-status-unavailable { color: var(--el-color-danger); }
 .slope-panel-header {
   display: flex;
   align-items: center;

@@ -95,6 +95,7 @@
             <p>已成交订单可查看其对应的逐笔成交记录。</p>
           </div>
           <div class="toolbar-actions">
+            <span role="status">{{ liveRefresh }}</span>
             <right-toolbar :search="false" @query-table="load" />
           </div>
         </div>
@@ -141,7 +142,7 @@
           </template>
         </el-table-column>-->
       </el-table>
-      <div class="text-xs text-gray-500" role="status">{{ liveRefresh }}</div>
+
       <pagination
         v-show="total > 0"
         v-model:limit="query.pageSize"

@@ -235,3 +235,28 @@ describe('terminal symbol switching', () => {
     expect(context.symbol.value).toBe('BTCUSDT');
   });
 });
+
+describe('live protection projection', () => {
+  it('applies a reconnected position snapshot before balances, and does not apply old-account balances', async () => {
+    const cash = deferred(), position = deferred();
+    const row = { symbol: 'ETHUSDT', ladder: { highestStep: 2 } };
+    const context = { credentialId: { value: 'test' }, dataGeneration: 3, positionSnapshotRequest: 1,
+      positionRevision: 5, accountRevision: 6, dataRequestController: new AbortController(), terminalForeground: true,
+      account: { value: 'old' }, positions: { value: [] }, accountSnapshotAvailable: { value: false },
+      positionEventChanges: new Map(), mergePositionSnapshots: (rows: any[]) => rows,
+      getAccountSnapshot: vi.fn(() => cash.promise), listTerminalPositions: vi.fn(() => position.promise),
+      clearDeferredPositionRetry: vi.fn(), renderOverlays: vi.fn(), connect: vi.fn(),
+      loadProtectionOrders: vi.fn(), scheduleDeferredPositionRetry: vi.fn() };
+    const refresh = executeFunction('refreshPositionsAfterAccountReconnect', context);
+    const task = refresh();
+    position.resolve({ data: [row] });
+    await task;
+    expect(context.positions.value).toEqual([row]);
+    expect(context.account.value).toBe('old');
+    expect(context.loadProtectionOrders).toHaveBeenCalledWith(true);
+    context.dataGeneration++;
+    cash.resolve({ data: 'discard' });
+    await Promise.resolve(); await Promise.resolve();
+    expect(context.account.value).toBe('old');
+  });
+});

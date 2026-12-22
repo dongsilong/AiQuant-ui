@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+const readTerminalSource = () => readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
+
 function compiledTemplate() {
-  const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+  const source = readTerminalSource();
   const { descriptor } = parseSfc(source);
   const result = compileTemplate({
     source: descriptor.template?.content || '',
@@ -17,7 +19,7 @@ function compiledTemplate() {
 
 describe('terminal slope telemetry sources', () => {
   it('renders display slope separately from the trading-decision slope and MA readiness', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     const template = compiledTemplate();
     expect(source).toContain('isDisplaySlopeFresh(scope.row as SlopeRow)');
     expect(source).toContain('displaySource === \'MARK\'');
@@ -41,7 +43,7 @@ describe('strategy instance symbol link', () => {
 
 describe('terminal MA controls', () => {
   it('selects MA5, MA7, MA15, MA30 and MA60 through a multi-select dropdown', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     const template = compiledTemplate();
     expect(source).toContain('options: [5, 7, 15, 30, 60]');
     expect(source).toContain('defaultPeriods: [5, 7, 30]');
@@ -57,7 +59,7 @@ describe('terminal MA controls', () => {
 
 describe('terminal EMA controls', () => {
   it('selects EMA6, EMA12 and EMA20 through an independent dropdown', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     const template = compiledTemplate();
     expect(source).toContain('options: [6, 12, 20]');
     expect(source).toContain('defaultPeriods: [6, 12]');
@@ -72,7 +74,7 @@ describe('terminal EMA controls', () => {
 
 describe('terminal indicator button sizing', () => {
   it('uses one shared width for MA, EMA and other indicator buttons', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     expect(source.match(/class="indicator-button"/g)).toHaveLength(3);
     expect(source).toContain('.indicator-control :deep(.indicator-button)');
     expect(source).toContain('width: 48px;');
@@ -83,7 +85,7 @@ describe('terminal indicator button sizing', () => {
 
 describe('terminal indicator incremental updates', () => {
   it('rebuilds only the indicator whose settings changed', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     expect(source).toContain("chart.value.removeIndicator({ name });");
     expect(source).toContain("renderIndicator('MA');");
     expect(source).toContain("renderIndicator('EMA');");
@@ -102,7 +104,7 @@ describe('terminal indicator incremental updates', () => {
 
 describe('terminal price-line overlay updates', () => {
   it('updates overlays by stable identity instead of recreating every line', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     expect(source).toContain('const overlayIds = new Map<string, string>();');
     expect(source).toContain('chart.value.overrideOverlay({ id, ...overlay });');
     expect(source).toContain('chart.value.removeOverlay({ id });');
@@ -113,7 +115,7 @@ describe('terminal price-line overlay updates', () => {
 
 describe('terminal EMA default initialization', () => {
   it('creates the default EMA directly when the chart is initialized', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     const initialization = source.slice(source.indexOf('function renderIndicators'), source.indexOf('function renderOverlays'));
     expect(initialization).toContain("name: 'EMA'");
     expect(initialization).toContain('calcParams: [...emaPeriods.value]');
@@ -124,7 +126,7 @@ describe('terminal EMA default initialization', () => {
 
 describe('terminal indicator initialization configuration', () => {
   it('supports independent enabled flags for MA, EMA and BOLL', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     expect(source).toContain('ma: {\n    enabled: true');
     expect(source).toContain('ema: {\n    enabled: false');
     expect(source).toContain('const maEnabled = ref(indicatorConfig.ma.enabled)');
@@ -136,11 +138,34 @@ describe('terminal indicator initialization configuration', () => {
   });
 
   it('uses configured default periods and BOLL parameters on initial and incremental rendering', () => {
-    const source = readFileSync(fileURLToPath(new URL('../index.vue', import.meta.url)), 'utf8');
+    const source = readTerminalSource();
     expect(source).toContain("enabled: true,\n    calcParams: [20, 2]");
     expect(source).toContain("ref<string[]>(indicatorConfig.boll.enabled ? ['BOLL'] : [])");
     expect(source.match(/calcParams: \[\.\.\.indicatorConfig\.boll\.calcParams\]/g)).toHaveLength(2);
     expect(source).toContain('ref<number[]>([...indicatorConfig.ma.defaultPeriods])');
     expect(source).toContain('ref<number[]>([...indicatorConfig.ema.defaultPeriods])');
+  });
+});
+
+describe('foreground-only terminal refresh', () => {
+  const source = readTerminalSource();
+
+  it('releases streams, reads and timers when the terminal is hidden or deactivated', () => {
+    const sync = source.slice(source.indexOf('function syncTerminalForeground()'), source.indexOf('onMounted(() =>', source.indexOf('function syncTerminalForeground()')));
+    expect(sync).toContain('terminalActive && !document.hidden');
+    expect(sync).toContain('dataRequestController?.abort()');
+    expect(sync).toContain('closeMarketStream()');
+    expect(sync).toContain('accountStream?.close()');
+    expect(sync).toContain('closeSlopeStream(false)');
+    expect(sync).toContain('clearDeferredPositionRetry()');
+    expect(source).toContain("document.addEventListener('visibilitychange', syncTerminalForeground)");
+    expect(source).toContain('if (!terminalForeground || !id || !accountSnapshotAvailable.value || positionReconcileRunning) return');
+  });
+
+  it('retains the same verified account display without making stale positions actionable', () => {
+    expect(source).toContain('loadedAccountKey === accountKey');
+    expect(source).toContain('if (!keepAccount) {\n    positions.value = [];');
+    expect(source).toContain('if (!accountSnapshotAvailable.value) return;\n  const position');
+    expect(compiledTemplate()).toContain('!_ctx.accountSnapshotAvailable');
   });
 });

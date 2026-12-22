@@ -75,6 +75,15 @@
       </el-dialog>
 
       <el-card class="table-panel" shadow="hover">
+        <template #header>
+          <div class="toolbar-shell">
+            <div class="table-heading"><h3>成交列表</h3></div>
+            <div class="toolbar-actions">
+              <span role="status">{{ liveRefresh }}</span>
+              <right-toolbar :search="false" @query-table="load" />
+            </div>
+          </div>
+        </template>
         <el-table v-loading="loading" :data="rows" border>
           <el-table-column type="index" label="序号" width="80" align="center">
             <template #default="scope">{{ (query.pageNum - 1) * query.pageSize + scope.$index + 1 }}</template>
@@ -102,7 +111,7 @@
             <template #default="scope">{{ formatTime(scope.row.tradeTime) }}</template>
           </el-table-column>
         </el-table>
-        <div class="text-xs text-gray-500" role="status">{{ liveRefresh }}</div>
+
       <pagination
           v-show="total > 0"
           v-model:limit="query.pageSize"

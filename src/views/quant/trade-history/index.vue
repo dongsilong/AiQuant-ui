@@ -104,24 +104,14 @@ const filters = computed(() => [
   { key: 'to', label: '开仓结束日期', placeholder: 'yyyy-MM-dd' }
 ]);
 let historyGeneration = 0;
-const loadPage = async (query: PageQuery & Record<string, string | number | undefined>, automatic = false) => {
+const loadPage = async (query: PageQuery & Record<string, string | number | undefined>) => {
   const current = ++historyGeneration;
-  try {
-    const result = await listTradeHistory({ ...query });
-    if (current === historyGeneration) {
-      incompleteCount.value = result.data?.incompleteCount || 0;
-      inferredCount.value = result.data?.inferredCount || 0;
-    }
-    return result;
-  } catch (error) {
-    if (automatic) throw error;
-    if (current === historyGeneration) {
-      incompleteCount.value = 0;
-      inferredCount.value = 0;
-    }
-    // 请求封装已显示后端错误，不保留上一次筛选的行。
-    return { data: { rows: [], total: 0 } };
+  const result = await listTradeHistory({ ...query });
+  if (current === historyGeneration) {
+    incompleteCount.value = result.data?.incompleteCount || 0;
+    inferredCount.value = result.data?.inferredCount || 0;
   }
+  return result;
 };
 </script>
 <style scoped>
