@@ -36,7 +36,7 @@ export function getQuantServerTimeZone() {
   return serverTimeZone;
 }
 
-function parseQuantTime(value: unknown): Date | undefined {
+export function parseQuantTime(value: unknown): Date | undefined {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? undefined : value;
   }

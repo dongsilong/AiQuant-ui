@@ -31,6 +31,31 @@ describe('terminal slope telemetry sources', () => {
   });
 });
 
+it('shows MA Cross price difference instead of angle and never highlights an entry angle', () => {
+  const source = readTerminalSource();
+  expect(source).toContain("item.pluginCode === 'ma_cross_step'");
+  expect(compiledTemplate()).toContain('均线偏离率');
+  expect(compiledTemplate()).toContain('formatMaCrossRate');
+  expect(source).toContain('原价差:');
+  expect(compiledTemplate()).toContain('maCrossMovement');
+  expect(source).toContain('if (slopeIsMaCross.value) return undefined;');
+  expect(source).toContain("if (slopeIsMaCross.value) return '';");
+  expect(source).toContain('!slopeIsMaCross.value && event.entryThreshold != null');
+  expect(source).toContain('交叉独立决策');
+  expect(source).toContain("event.displaySource === 'MARK') return;");
+});
+
+it('keeps cached slope values visible but muted during same-account reconnection', () => {
+  const source = readTerminalSource();
+  const template = compiledTemplate();
+  expect(template).toContain('lastDisplay');
+  expect(template).toContain('slope-cached-value');
+  expect(source).toContain("clearSlopeSnapshot(row, 'CONNECTING', true, true)");
+  expect(source).toContain("clearSlopeSnapshot(row, 'DISCONNECTED', false, true)");
+  expect(source).toContain('closeSlopeStream(); // Never retain another account');
+  expect(source).toContain('上次有效行情');
+});
+
 describe('strategy instance symbol link', () => {
   it('routes a symbol click through the existing K-line switch handler', () => {
     expect(compiledTemplate()).toContain('selectRowSymbol(item)');
@@ -167,5 +192,86 @@ describe('foreground-only terminal refresh', () => {
     expect(source).toContain('if (!keepAccount) {\n    positions.value = [];');
     expect(source).toContain('if (!accountSnapshotAvailable.value) return;\n  const position');
     expect(compiledTemplate()).toContain('!_ctx.accountSnapshotAvailable');
+  });
+});
+
+it('resumes a cached terminal without full reload or clearing cached data', () => {
+  const source = readTerminalSource();
+  const resume = source.slice(source.indexOf('async function resumeCachedTerminal'), source.indexOf('function syncTerminalForeground'));
+  expect(source).toContain('void resumeCachedTerminal()');
+  expect(resume).toContain('resumeKlineLimit');
+  expect(resume).toContain('mergeResumedKlines');
+  expect(resume).toContain('accountSnapshotAvailable.value = false');
+  expect(resume).toContain('loadAccountData(id, generation, signal, true, false)');
+  expect(resume).not.toContain('tradeQuery.pageNum = 1');
+  expect(resume).not.toContain('positions.value = []');
+  expect(resume).not.toContain('chartLoading.value = true');
+});
+
+
+it('keeps cached funds and chart rendering stable during background verification', () => {
+  const source = readTerminalSource();
+  const resume = source.slice(source.indexOf('async function resumeCachedTerminal'), source.indexOf('function syncTerminalForeground'));
+  expect(source).toContain('cachedFunds.value = { pnl: currentUnrealizedPnl.value');
+  expect(source).toContain('displayAccountEquity');
+  expect(source).toContain('后台同步中，显示上次确认数据');
+  expect(source).toContain('protectionRechecking.value = true');
+  expect(resume).not.toContain('renderChart();');
+  expect(resume).toContain('updateChartBar(bars[tail])');
+  expect(resume).toContain('chart.value?.resetData()');
+  expect(source).toContain('.quant-terminal-page { animation: none !important; }');
+  expect(compiledTemplate()).toContain('!_ctx.accountSnapshotAvailable');
+});
+
+
+describe('shared account snapshot ordering', () => {
+  it('fences every REST and initial SSE position read with one shared acceptance clock', () => {
+    const source = readTerminalSource();
+    for (const name of ['armAccountHydration', 'refreshPositionsAfterAccountReconnect', 'connectAccountStream', 'loadAccountData', 'waitForPositionClosed', 'reconcilePositionsFromExchange']) {
+      const begin = source.indexOf(`function ${name}(`);
+      expect(begin).toBeGreaterThan(-1);
+      const next = source.indexOf('\n}', begin);
+      const body = source.slice(begin, next);
+      expect(body, name).toContain('positionReads.begin()');
+      expect(body, name).toContain('positionReads.accept(');
+    }
+  });
+  it('holds the account refresh guard until the position and balance reads settle independently', () => {
+    const source = readTerminalSource();
+    const begin = source.indexOf('async function loadAccountData(');
+    const body = source.slice(begin, source.indexOf('\n}', begin));
+    expect(body).toContain('await Promise.allSettled([positionRead, balanceRead])');
+  });
+});
+
+
+it('keeps same-account verified funds visible while a manual refresh re-verifies strictly, but clears another account', () => {
+  const source = readTerminalSource();
+  const begin = source.indexOf('async function loadData()');
+  const body = source.slice(begin, source.indexOf('\n}', begin));
+  expect(body).toContain('cachedFunds.value = keepAccount');
+  expect(body).toContain('accountSyncPending.value = !!cachedFunds.value');
+  expect(body).toContain('protectionRechecking.value = keepAccount');
+  expect(body).toContain('accountSnapshotAvailable.value = false');
+  expect(source).toContain("'条件单（待核实）'");
+});
+
+
+describe('terminal table horizontal scrolling', () => {
+  it('keeps the real Element Plus scrollbar visible on all three ledger tabs, without affecting the slope table', () => {
+    const source = readTerminalSource();
+    const { descriptor } = parseSfc(source);
+    const ledger = descriptor.template?.content?.split('class="table-card"')[1]?.split('</el-card>')[0] || '';
+    // A pane-level HTML align=center inherits -webkit-center into the Element Plus
+    // scrollbar track and offsets its block thumb by half the available travel.
+    // Column alignment stays local to el-table-column.
+    expect(ledger).toContain('<el-tab-pane label="当前持仓" name="positions">');
+    expect(ledger).not.toMatch(/<el-tab-pane[^>]*align=/);
+    expect(ledger).toContain('label="方向" width="80" align="center"');
+    expect(ledger.match(/class="terminal-data-table"/g)).toHaveLength(3);
+    expect(ledger.match(/scrollbar-always-on/g)).toHaveLength(3);
+    expect(source).toContain('.terminal-data-table.el-table--scrollable-x .el-table__body-wrapper .el-scrollbar__view');
+    expect(source).toContain('padding-bottom: 10px');
+    expect(compiledTemplate()).toContain('scrollbar-always-on');
   });
 });

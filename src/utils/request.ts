@@ -257,11 +257,14 @@ service.interceptors.response.use(
     if (error?.code === 'ERR_CANCELED' || axios.isCancel?.(error)) {
       return Promise.reject(error);
     }
-    const deferredPositionQuery =
-      error?.response?.status === 503 &&
-      String(error?.config?.url || '').includes('/quant/position/');
+    const positionQuery = /^\/quant\/(?:terminal\/)?position\/[^/]+$/.test(String(error?.config?.url || ''));
+    const deferredPositionQuery = error?.response?.status === 503 && positionQuery;
+    // The optional display preview may fail or be unsupported after backend rollback.
+    // Keep authentication/authorization and real application errors visible.
+    const optionalPreviewUnavailable = positionQuery && error?.config?.params?.displayOnly === true &&
+      (!error?.response || error.response.status === 404 || error.response.status === 503);
     const message = (await extractErrorMessage(error)) || errorCode['default'];
-    if (!deferredPositionQuery) {
+    if (!deferredPositionQuery && !optionalPreviewUnavailable) {
       ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
     }
     error.isHandled = true;

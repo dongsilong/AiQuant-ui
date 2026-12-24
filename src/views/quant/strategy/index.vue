@@ -192,10 +192,9 @@
             v-model="form.paramsJson"
             :rows="3"
             type="textarea"
-            :readonly="form.pluginCode === 'ma_cross_step'"
           />
           <div v-if="form.pluginCode === 'ma_cross_step'" class="form-tip">
-            MA5 与 MA60 实时交叉时，方向和价格均通过过滤才开仓。收盘确认趋势退出，止损和阶梯止盈实时生效。
+            MA5 与 MA60 实时交叉且满足过滤才开仓，收盘确认趋势退出。首盈回报率、平仓比例及阶梯间隔可配置；交易对 JSON 优先，空对象 {} 继承策略参数。止损以交易对止损比例、策略默认止损比例为先，JSON 的 localStopLossRate 为兼容兜底。
           </div>
         </el-form-item>
         <el-form-item label="登录账户授权" prop="userIds">
@@ -229,6 +228,15 @@
           @open-params="openParams"
           @remove-symbol="removeSymbolRow"
         />
+        <el-alert
+          v-if="bindingConflictMessages.length || bindingConflictCheckFailed"
+          class="mt-3"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="bindingConflictCheckFailed ? '暂时无法核查交易对冲突，启动时仍会进行后端校验' : '存在同账户重复交易对，可保存为停用的备用策略，但不可同时启用'"
+          :description="bindingConflictMessages.join('；')"
+        />
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -236,8 +244,12 @@
       </template>
     </el-dialog>
     <el-drawer v-model="paramsVisible" title="策略参数配置" size="480px">
+      <template v-if="form.pluginCode === 'ma_cross_step'">
+        <div class="form-tip">仅填写需要覆盖的参数；空对象 {} 继承策略参数。止损优先使用止损比例配置。</div>
+        <el-input v-model="maParameterJson" :rows="8" type="textarea" />
+      </template>
       <el-alert
-        v-if="!parameterFields.length"
+        v-else-if="!parameterFields.length"
         title="当前插件未声明动态参数"
         description="该插件没有提供参数 Schema，可通过参数 JSON 配置兼容参数。"
         type="info"
@@ -278,7 +290,7 @@
           </div>
         </el-form-item>
       </el-form>
-      <el-input v-model="parameterJsonPreview" :rows="8" type="textarea" readonly />
+      <el-input v-if="form.pluginCode !== 'ma_cross_step'" v-model="parameterJsonPreview" :rows="8" type="textarea" readonly />
       <template #footer>
         <el-button @click="paramsVisible = false">取消</el-button>
         <el-button v-hasPermi="['quant:strategy:edit']" type="primary" @click="saveParams">确定</el-button>
@@ -344,6 +356,7 @@ import {
   replaceStrategyAccounts,
   replaceStrategySymbols,
   preflightStrategy,
+  previewStrategyBindingConflicts,
   listStrategyUsers,
   replaceStrategyUsers
 } from '@/api/quant';
@@ -385,7 +398,27 @@ const userIds = ref<Array<number | string>>([]);
 const credentialIds = ref<Array<number | string>>([]);
 const selectedSymbolIds = ref<Array<number | string>>([]);
 const symbolRows = ref<StrategySymbolBinding[]>([]);
+const bindingConflictMessages = ref<string[]>([]);
+const bindingConflictCheckFailed = ref(false);
+let bindingConflictVersion = 0;
+watch([dialogVisible, () => form.id, credentialIds, selectedSymbolIds], (_, __, onCleanup) => {
+  const version = ++bindingConflictVersion;
+  bindingConflictMessages.value = [];
+  bindingConflictCheckFailed.value = false;
+  if (!dialogVisible.value || !credentialIds.value.length || !selectedSymbolIds.value.length) return;
+  const data = { strategyId: form.id, credentialIds: [...credentialIds.value], symbolIds: [...selectedSymbolIds.value] };
+  const timer = setTimeout(async () => {
+    try {
+      const result = await previewStrategyBindingConflicts(data);
+      if (version === bindingConflictVersion && dialogVisible.value) bindingConflictMessages.value = result.data || [];
+    } catch {
+      if (version === bindingConflictVersion && dialogVisible.value) bindingConflictCheckFailed.value = true;
+    }
+  }, 200);
+  onCleanup(() => clearTimeout(timer));
+}, { deep: true });
 const paramsVisible = ref(false);
+const maParameterJson = ref('{}');
 const paramsRow = ref<StrategySymbolBinding>();
 const parameterValues = reactive<Record<string, number | string | boolean | null | undefined>>({});
 const parameterFields = computed(() => plugins.value.find(item => item.code === form.pluginCode)?.parameters || []);
@@ -507,11 +540,11 @@ const handlePluginChange = (pluginCode: string) => {
   form.paramsJson = JSON.stringify(plugin?.paramsExample || {}, null, 2);
   if (pluginCode === 'ma_cross_step') {
     if (form.defaultInterval !== '1h') form.defaultInterval = '15m';
-    form.defaultStopLossRatio = '0.05';
+    if (form.defaultStopLossRatio == null || form.defaultStopLossRatio === '') form.defaultStopLossRatio = '0.05';
     for (const row of symbolRows.value) {
       if (row.intervalCode !== '1h') row.intervalCode = '15m';
-      row.stopLossRatio = '0.05';
-      row.paramsJson = form.paramsJson;
+      if (row.stopLossRatio == null || row.stopLossRatio === '') row.stopLossRatio = form.defaultStopLossRatio;
+      row.paramsJson = '{}';
     }
     return;
   }
@@ -584,7 +617,7 @@ const syncSymbolRows = (value: unknown) => {
         stopLossRatio: form.defaultStopLossRatio || '0.05',
         leverage: Number(form.defaultLeverage || 10),
         marginMode: form.defaultMarginMode || 'ISOLATED',
-        paramsJson: form.paramsJson && form.paramsJson !== '{}' ? form.paramsJson : defaultParamsJson.value,
+        paramsJson: form.pluginCode === 'ma_cross_step' ? '{}' : (form.paramsJson && form.paramsJson !== '{}' ? form.paramsJson : defaultParamsJson.value),
         status: '0'
       }
   );
@@ -596,6 +629,11 @@ const removeSymbolRow = (id: number | string) => {
 const openParams = (row: unknown) => {
   const typedRow = row as StrategySymbolBinding;
   paramsRow.value = typedRow;
+  if (form.pluginCode === 'ma_cross_step') {
+    maParameterJson.value = typedRow.paramsJson || '{}';
+    paramsVisible.value = true;
+    return;
+  }
   Object.keys(parameterValues).forEach(key => delete parameterValues[key]);
   for (const item of parameterFields.value) {
     if (item.defaultValue !== undefined) parameterValues[item.key] = item.defaultValue;
@@ -607,8 +645,25 @@ const openParams = (row: unknown) => {
   }
   paramsVisible.value = true;
 };
+const validMaJson = (raw: string) => {
+  try {
+    const value = JSON.parse(raw || '{}');
+    return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+      Object.entries(value).every(([key, rate]) =>
+        ['localStopLossRate', 'firstProfitTakingRate', 'firstClosePositionRate', 'stepRatio'].includes(key) &&
+        validRatio(rate, '0.000001', '0.999999'));
+  } catch {
+    return false;
+  }
+};
 const saveParams = () => {
-  if (paramsRow.value) paramsRow.value.paramsJson = parameterJsonPreview.value;
+  if (form.pluginCode === 'ma_cross_step') {
+    if (!validMaJson(maParameterJson.value)) {
+      modal.msgError('双均线策略 JSON 参数必须为合法比例，且只能包含已支持的参数');
+      return;
+    }
+    if (paramsRow.value) paramsRow.value.paramsJson = maParameterJson.value || '{}';
+  } else if (paramsRow.value) paramsRow.value.paramsJson = parameterJsonPreview.value;
   paramsVisible.value = false;
 };
 const submit = async () => {
@@ -618,16 +673,27 @@ const submit = async () => {
   }
   const valid = await strategyFormRef.value?.validate().catch(() => false);
   if (!valid) return;
+  const bindings = form.pluginCode === 'ma_cross_step'
+    ? symbolRows.value.map(row => ({
+        ...row,
+        stopLossRatio: row.stopLossRatio == null || row.stopLossRatio === '' ? form.defaultStopLossRatio : row.stopLossRatio
+      }))
+    : symbolRows.value;
   if (
     !validRatio(form.defaultOpenRatio, '0.000001', '1') ||
     !validRatio(form.defaultStopLossRatio, '0.000001', '0.999999') ||
-    symbolRows.value.some(
+    bindings.some(
       row =>
         !validRatio(row.openRatio, '0.000001', '1') ||
         !validRatio(row.stopLossRatio, '0.000001', '0.999999')
     )
   ) {
     modal.msgError('开仓比例或止损比例超出允许范围');
+    return;
+  }
+  if (form.pluginCode === 'ma_cross_step' &&
+      (!validMaJson(form.paramsJson || '{}') || bindings.some(row => !validMaJson(row.paramsJson || '{}')))) {
+    modal.msgError('双均线策略 JSON 参数不合法，请检查策略及交易对参数');
     return;
   }
   if (form.id) await updateStrategy(form);
@@ -638,7 +704,7 @@ const submit = async () => {
   if (!form.id) return;
   await replaceStrategyAccounts(form.id, credentialIds.value);
   await replaceStrategyUsers(form.id, userIds.value);
-  await replaceStrategySymbols(form.id, symbolRows.value);
+  await replaceStrategySymbols(form.id, bindings);
   modal.msgSuccess('操作成功');
   dialogVisible.value = false;
   await load();

@@ -20,12 +20,12 @@ import {
   retainVerifiedPositionLadders,
   protectionPrices,
   replayProtectionSnapshot,
-  createBalanceHydrator, positionHydrationDue,
+  createBalanceHydrator, createSnapshotFence, readTerminalPages, positionHydrationDue,
   protectionPriceLines,
-  terminalMarketSubscriptions,
+  terminalMarketSubscriptions, resumeKlineLimit, mergeResumedKlines,
   slopeTelemetrySource,
   slopeBlockReasonLabel,
-  slopeStatusPresentation,
+  slopeStatusPresentation, maCrossCandleOpen, maCrossWindow, maCrossReading, maCrossMovement, formatMaCrossRate,
   updateOrders,
   updateProtectionOrders
 } from '../terminal-data';
@@ -53,6 +53,45 @@ const fill = {
   n: '0.01',
   T: 1000
 };
+describe('MA Cross live price difference', () => {
+  it('uses exactly the preceding 59 closed bars and a contract price without look-ahead', () => {
+    const open = Date.parse('2026-12-23T04:00:00Z');
+    const history = Array.from({length: 60}, (_, i) => ({
+      openTime: new Date(open - (59 - i) * 900000).toISOString(), closeTime: '',
+      open: '100', high: '110', low: '90', close: '100', volume: '1', closed: i < 59
+    }));
+    expect(maCrossCandleOpen('15m', '2026-12-23T04:08:30Z')).toBe(open);
+    const window = maCrossWindow(history, '15m', open)!;
+    expect(window).toEqual({ candleOpen: open, fastClosedSum: '400', slowClosedSum: '5900' });
+    expect(maCrossReading(window, '100')?.difference).toBe('0');
+    expect(maCrossReading(window, '112')).toEqual({ma5:'102.4',ma60:'100.2',difference:'2.2',deviationRate:'2.195608782435'});
+    expect(maCrossReading(window, '88')?.difference).toBe('-2.2');
+    expect(maCrossWindow(history.filter((_, i) => i !== 20), '15m', open)).toBeUndefined();
+    expect(maCrossWindow(history, '1h', open)).toBeUndefined();
+    expect(maCrossWindow(history, '15m', open + 900000)).toBeUndefined();
+  });
+
+  it('normalizes price scales and distinguishes signed movement, convergence and crossing', () => {
+    expect(formatMaCrossRate('0.25')).toBe('+0.25%');
+    expect(formatMaCrossRate('-0.000001')).toBe('-0.00%');
+    expect(formatMaCrossRate('0')).toBe('0.00%');
+    expect(formatMaCrossRate('1.2')).toBe('+1.20%');
+    expect(formatMaCrossRate('-0.835')).toBe('-0.84%');
+    expect(formatMaCrossRate('0.000001')).toBe('+0.00%');
+    expect(maCrossMovement('0.4','0.25')).toEqual({direction:'DOWN',label:'偏离率下降 · 两线收敛'});
+    expect(maCrossMovement('-0.3','-0.08')).toEqual({direction:'UP',label:'偏离率上升 · 两线收敛'});
+    expect(maCrossMovement('0.25','0.45')?.label).toBe('偏离率上升 · 两线发散');
+    expect(maCrossMovement('-0.08','-0.3')?.label).toBe('偏离率下降 · 两线发散');
+    expect(maCrossMovement('-0.08','0.01')?.label).toBe('偏离率上升 · 偏离率跨零');
+    expect(maCrossMovement('0.08','0')?.label).toBe('偏离率下降 · 两线重合');
+    expect(maCrossMovement('0.08','0.08')).toBeUndefined();
+    expect(maCrossMovement(undefined,'0.08')).toBeUndefined();
+    const window = { candleOpen:0, fastClosedSum:'400',slowClosedSum:'5900' };
+    const scaled = {candleOpen:0,fastClosedSum:'0.4',slowClosedSum:'5.9'};
+    expect(maCrossReading(window,'112')?.deviationRate).toBe(maCrossReading(scaled,'0.112')?.deviationRate);
+  });
+});
+
 describe('realtime slope telemetry source and readiness', () => {
   it('distinguishes Runtime decision telemetry from read-only monitor telemetry', () => {
     expect(slopeTelemetrySource({ instanceId: '42' })).toBe('RUNTIME');
@@ -414,6 +453,31 @@ describe('terminal account data', () => {
     expect(mergePositionSnapshots([position], changed, 1)).toEqual([]);
   });
 
+  it('rejects a stale nonzero snapshot even if its request started after the confirmed close', () => {
+    const closedAt = Date.parse('2026-12-22T15:16:38.063Z');
+    const changed = new Map([['PUMPUSDT:LONG', { revision: 2, exchangeTime: closedAt }]]);
+    const stale = { ...position, updateTime: '2026-12-22T15:16:30Z' };
+    const opposite = { ...stale, side: 'SHORT', quantity: '-5' };
+    expect(mergePositionSnapshots([stale, opposite], changed, 2)).toEqual([opposite]);
+    expect(mergePositionSymbolSnapshot([], [stale, opposite], 'PUMPUSDT', changed, 2)).toEqual([opposite]);
+    expect(mergePositionSnapshots([{ ...stale, updateTime: closedAt }], changed, 3)).toEqual([]);
+  });
+
+  it('accepts a real reopening with a strictly newer exchange update time, including the same entry price', () => {
+    const closedAt = Date.parse('2026-12-22T15:16:38.063Z');
+    const changed = new Map([['PUMPUSDT:LONG', { revision: 2, exchangeTime: closedAt }]]);
+    const reopened = { ...position, updateTime: '2026-12-22T15:17:41Z' };
+    expect(mergePositionSnapshots([reopened], changed, 1)).toEqual([reopened]);
+    expect(mergePositionSnapshots([reopened], changed, 2)).toEqual([reopened]);
+  });
+
+  it('retains revision semantics if a snapshot or event has no reliable exchange timestamp', () => {
+    const changed = new Map([['PUMPUSDT:LONG', { revision: 2, exchangeTime: 1797952598063 }]]);
+    expect(mergePositionSnapshots([position], changed, 1)).toEqual([]);
+    expect(mergePositionSnapshots([position], changed, 2)).toEqual([position]);
+    expect(mergePositionSnapshots([{ ...position, updateTime: 0 }], changed, 2)).toHaveLength(1);
+  });
+
   it('preserves a newer position event while enriching metadata from snapshot', () => {
     const current = { ...position, quantity: '50', unrealizedPnl: '0.5', margin: '', markPrice: '' };
     const changed = new Map([['PUMPUSDT:LONG', { revision: 2, row: current }]]);
@@ -563,5 +627,63 @@ describe('terminal protection and pagination', () => {
     const older = { ...trade, exchangeTradeId: '1', tradeTime: '2026-10-08 12:00:00' };
     expect(liveTradePage([older], trade, 1, 1)).toEqual([trade]);
     expect(liveTradePage([older], trade, 2, 1)).toEqual([older]);
+  });
+});
+
+describe('incremental cached terminal resume', () => {
+  const bar = (openTime: string, close: string, closed = false) => ({
+    openTime, closeTime: openTime, open: '1', high: '2', low: '1', close, volume: '1', closed
+  });
+  it('uses a short catch-up window, capped at full history for a long absence', () => {
+    const open = '2026-12-22T14:00:00Z';
+    expect(resumeKlineLimit('1m', open, Date.parse(open) + 120000)).toBe(4);
+    expect(resumeKlineLimit('15m', open, Date.parse(open) + 1000)).toBe(2);
+    expect(resumeKlineLimit('1m', open, Date.parse(open) + 999999999)).toBe(1000);
+    expect(resumeKlineLimit('1m', undefined, Date.now())).toBe(1000);
+  });
+  it('fills a gap without discarding older bars or overwriting a newer live bar', () => {
+    const first = bar('2026-12-22T14:00:00Z', '1', true);
+    const old = bar('2026-12-22T14:01:00Z', '1');
+    const live = bar('2026-12-22T14:01:00Z', '3');
+    const next = bar('2026-12-22T14:02:00Z', '4');
+    const before = new Map([first, old].map(row => [Date.parse(row.openTime), row]));
+    expect(mergeResumedKlines([first, live], before, [old, next])).toEqual([first, live, next]);
+  });
+});
+
+
+it('fences only accepted newer snapshots and invalidated lifecycle reads', () => {
+  const fence = createSnapshotFence();
+  const before = fence.version();
+  const old = fence.begin(), newer = fence.begin();
+  expect(fence.eligible(old)).toBe(true); // later request may fail
+  expect(fence.accept(newer)).toBe(true);
+  expect(fence.version()).not.toBe(before);
+  expect(fence.accept(old)).toBe(false);
+  expect(fence.eligible(old)).toBe(false);
+  const disconnected = fence.begin(); fence.invalidate();
+  expect(fence.accept(disconnected)).toBe(false);
+  expect(fence.accept(fence.begin())).toBe(true);
+});
+
+
+describe('terminal complete paginated views', () => {
+  it('requests one page for ordinary accounts and every required page for larger accounts', async () => {
+    const calls: number[] = [];
+    const small = await readTerminalPages(async page => { calls.push(page); return { data: { total: 2, rows: [{ id: '1' }, { id: '2' }] }}; });
+    expect(small).toHaveLength(2); expect(calls).toEqual([1]);
+    calls.length = 0;
+    const rows = await readTerminalPages(async page => { calls.push(page); return { data: { total: 201, rows: Array.from({length: page === 3 ? 1 : 100}, (_, i) => ({id: String((page - 1) * 100 + i + 1)})) }}; });
+    expect(rows).toHaveLength(201); expect(calls).toEqual([1, 2, 3]);
+  });
+  it('deduplicates shifting rows and stops an old generation before another request', async () => {
+    const controller = new AbortController();
+    let read = 0;
+    await expect(readTerminalPages(async page => {
+      read++; controller.abort(); return { data: { total: 120, rows: [{id: '1'}] }};
+    }, controller.signal)).rejects.toThrow();
+    expect(read).toBe(1);
+    const rows = await readTerminalPages(async page => ({data: {total: 101, rows: page === 1 ? Array.from({length: 100}, (_, i) => ({id: String(i)})) : [{id: '99'}, {id: '100'}] }}));
+    expect(new Set(rows.map(row => row.id)).size).toBe(101);
   });
 });

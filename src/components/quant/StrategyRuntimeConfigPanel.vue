@@ -51,7 +51,7 @@
       </el-col>
       <el-col :span="8">
         <el-form-item label="默认止损比例">
-          <el-input v-model="form.defaultStopLossRatio" inputmode="decimal" :readonly="isMaCross" />
+          <el-input v-model="form.defaultStopLossRatio" inputmode="decimal" />
         </el-form-item>
       </el-col>
     </el-row>
@@ -100,7 +100,7 @@
       </el-table-column>
       <el-table-column label="止损比例" width="140">
         <template #default="scope">
-          <el-input v-model="scope.row.stopLossRatio" inputmode="decimal" :readonly="isMaCross" />
+          <el-input v-model="scope.row.stopLossRatio" inputmode="decimal" :placeholder="isMaCross ? '留空使用默认止损' : ''" />
         </template>
       </el-table-column>
       <el-table-column label="杠杆" width="140">
@@ -121,8 +121,7 @@
       </el-table-column>
       <el-table-column label="策略参数" width="90" align="center">
         <template #default="scope">
-          <span v-if="isMaCross">固定参数</span>
-          <el-button v-else link type="primary" @click="openParams(scope.row)">
+          <el-button link type="primary" @click="openParams(scope.row)">
             {{ scope.row.paramsJson && scope.row.paramsJson !== '{}' ? '已配置' : '配置' }}
           </el-button>
         </template>

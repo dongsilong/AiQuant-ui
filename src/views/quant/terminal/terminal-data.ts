@@ -1,5 +1,5 @@
 import type {
-  OrderSnapshot,
+  OrderSnapshot, KlineSnapshot,
   PositionSnapshot,
   ProtectionOrderSnapshot,
   StrategyPositionStateVO,
@@ -7,8 +7,117 @@ import type {
 } from '@/api/quant/types';
 
 import { addDecimal, compareDecimal, divideDecimal, multiplyDecimal } from '../components/ledger-display';
+import { parseQuantTime } from '@/utils/quant-time';
 
 type RawFields = Record<string, unknown>;
+
+export type MaCrossWindow = { candleOpen: number; fastClosedSum: string; slowClosedSum: string };
+export type MaCrossReading = { ma5: string; ma60: string; difference: string; deviationRate: string };
+export type MaCrossMovement = { direction: 'UP' | 'DOWN'; label: string };
+
+function maCrossPeriodMs(interval: string): number {
+  return interval === '15m' ? 900000 : interval === '1h' ? 3600000 : 0;
+}
+
+export function maCrossCandleOpen(interval: string, eventTime: unknown): number | undefined {
+  const time = parseQuantTime(eventTime)?.getTime();
+  const period = maCrossPeriodMs(interval);
+  return time === undefined || !period ? undefined : Math.floor(time / period) * period;
+}
+
+/** Both averages include the live contract price; require exactly the preceding contiguous closed candles. */
+export function maCrossWindow(history: KlineSnapshot[], interval: string, candleOpen: number): MaCrossWindow | undefined {
+  const period = maCrossPeriodMs(interval);
+  if (!period || !Number.isFinite(candleOpen) || candleOpen % period !== 0) return undefined;
+  const closed = new Map<number, string>();
+  for (const bar of history) {
+    const open = parseQuantTime(bar.openTime)?.getTime();
+    if (bar.closed && open !== undefined && open < candleOpen && compareDecimal(bar.close, '0') === 1) closed.set(open, bar.close);
+  }
+  let fastClosedSum = '0', slowClosedSum = '0';
+  for (let offset = 1; offset <= 59; offset++) {
+    const price = closed.get(candleOpen - offset * period);
+    if (price === undefined) return undefined;
+    slowClosedSum = addDecimal(slowClosedSum, price)!;
+    if (offset <= 4) fastClosedSum = addDecimal(fastClosedSum, price)!;
+  }
+  return { candleOpen, fastClosedSum, slowClosedSum };
+}
+
+export function maCrossReading(window: MaCrossWindow, price: string): MaCrossReading | undefined {
+  if (compareDecimal(price, '0') !== 1) return undefined;
+  const fast = addDecimal(window.fastClosedSum, price)!;
+  const slow = addDecimal(window.slowClosedSum, price)!;
+  // Same exact cross comparison as backend: (12 * fast - slow) / 60.
+  const numerator = addDecimal(multiplyDecimal(fast, '12'), multiplyDecimal(slow, '-1'))!;
+  const digits = Math.max(6, (numerator.split('.')[1]?.length ?? 0) + 3);
+  return { ma5: divideDecimal(fast, '5', digits)!, ma60: divideDecimal(slow, '60', digits)!,
+    difference: divideDecimal(numerator, '60', digits)!,
+    // (MA5 - MA60) / MA60 * 100; the common divisor of 60 cancels.
+    deviationRate: divideDecimal(multiplyDecimal(numerator, '100'), slow, 12)! };
+}
+
+export function formatMaCrossRate(value: string | undefined): string {
+  if (value === undefined) return '-';
+  const sign = compareDecimal(value, '0');
+  const rounded = divideDecimal(value.replace(/^-/, ''), '1', 2);
+  if (sign === undefined || rounded === undefined) return '-';
+  const [integer, fraction = ''] = rounded.split('.');
+  return (sign === 1 ? '+' : sign === -1 ? '-' : '') + integer + '.' + fraction.padEnd(2, '0') + '%';
+}
+
+export function maCrossMovement(previous: string | undefined, current: string): MaCrossMovement | undefined {
+  if (previous === undefined) return undefined;
+  const change = compareDecimal(current, previous);
+  if (change !== 1 && change !== -1) return undefined;
+  const direction = change === 1 ? 'UP' : 'DOWN';
+  const previousSign = compareDecimal(previous, '0');
+  const currentSign = compareDecimal(current, '0');
+  const distance = compareDecimal(current.replace(/^-/, ''), previous.replace(/^-/, ''));
+  const label = (direction === 'UP' ? '偏离率上升' : '偏离率下降') + ' · ' +
+    (currentSign === 0 ? '两线重合' : previousSign !== 0 && previousSign !== currentSign ? '偏离率跨零' :
+      distance === -1 ? '两线收敛' : distance === 1 ? '两线发散' : '距离不变');
+  return { direction, label };
+}
+
+/** Order overlapping reads by their start time. A failed newer read does not erase a usable older fact. */
+export function createSnapshotFence() {
+  let issued = 0;
+  let accepted = 0;
+  return {
+    begin: () => ++issued,
+    version: () => accepted,
+    eligible: (token: number) => token > accepted,
+    accept(token: number) {
+      if (token <= accepted) return false;
+      accepted = token;
+      return true;
+    },
+    invalidate() { accepted = ++issued; }
+  };
+}
+
+/** Keep the common one-page path; collect all advertised pages only for larger read-only views. */
+export async function readTerminalPages<T extends { id: string | number }>(
+  load: (page: number) => Promise<{ data?: { rows?: T[]; total?: number | string } }>, signal?: AbortSignal
+): Promise<T[]> {
+  signal?.throwIfAborted();
+  const first = (await load(1)).data;
+  signal?.throwIfAborted();
+  const rows = first?.rows ?? [];
+  const total = Number(first?.total);
+  if (!Number.isSafeInteger(total) || total <= rows.length || !rows.length) return rows;
+  const merged = new Map(rows.map(row => [String(row.id), row]));
+  // Freeze the original page count; normal live changes are handled by the next refresh, not an endless scan.
+  for (let page = 2; page <= Math.ceil(total / 100); page++) {
+    signal?.throwIfAborted();
+    const next = (await load(page)).data?.rows ?? [];
+    signal?.throwIfAborted();
+    if (!next.length) break;
+    next.forEach(row => merged.set(String(row.id), row));
+  }
+  return [...merged.values()];
+}
 
 /** A balance read must not hold up a position/lifecycle refresh or duplicate an in-flight account read. */
 export function createBalanceHydrator(minIntervalMs: number) {
@@ -38,6 +147,34 @@ export function accountStreamRetryDelay(retryCount: number, leaseNotOwned = fals
   const baseDelay = leaseNotOwned ? 5000 : 3000;
   const exponent = Math.min(4, Math.max(0, Math.floor(retryCount)));
   return Math.min(baseDelay * 2 ** exponent, 30000);
+}
+
+/** Fetch only the bars that may have changed while the cached page was inactive. */
+export function resumeKlineLimit(interval: string, lastOpen: string | undefined, now: number): number {
+  const match = /^(\d+)([smhdw])$/.exec(interval);
+  const unitMs: Record<string, number> = { s: 1000, m: 60000, h: 3600000, d: 86400000, w: 604800000 };
+  const open = lastOpen ? Date.parse(lastOpen) : NaN;
+  const duration = match ? Number(match[1]) * unitMs[match[2]] : 0;
+  if (!Number.isFinite(open) || !Number.isFinite(now) || !duration) return 1000;
+  return Math.min(1000, Math.max(2, Math.floor((now - open) / duration) + 2));
+}
+
+/** Keep live events received after the REST read started, deduplicate timestamps, and retain cached history. */
+export function mergeResumedKlines(
+  current: readonly KlineSnapshot[], before: ReadonlyMap<number, KlineSnapshot>, incoming: readonly KlineSnapshot[]
+): KlineSnapshot[] {
+  const rows = new Map<number, KlineSnapshot>();
+  for (const row of current) {
+    const key = Date.parse(row.openTime);
+    if (Number.isFinite(key)) rows.set(key, row);
+  }
+  for (const row of incoming) {
+    const key = Date.parse(row.openTime);
+    if (!Number.isFinite(key)) continue;
+    const live = rows.get(key);
+    if (!live || live === before.get(key) || (row.closed && !live.closed)) rows.set(key, row);
+  }
+  return [...rows.entries()].sort(([a], [b]) => a - b).slice(-1000).map(([, row]) => row);
 }
 
 /** Build a de-duplicated market subscription list for the chart and open positions. */
@@ -416,19 +553,33 @@ export function positionSnapshotKey(symbol: string, side?: string): string {
   return `${symbol}:${side || 'BOTH'}`;
 }
 
-// Merge a REST snapshot with position events received after that snapshot started.
+export interface PositionEventChange {
+  revision: number;
+  row?: PositionSnapshot;
+  exchangeTime?: number;
+}
+
+// Merge position facts by exchange transaction time where a leg has been confirmed flat.
+// A later HTTP request can join an earlier in-flight Binance V3 read, so request revision alone is insufficient.
 export function mergePositionSnapshots(
   snapshot: PositionSnapshot[],
-  changes: ReadonlyMap<string, { revision: number; row?: PositionSnapshot }>,
+  changes: ReadonlyMap<string, PositionEventChange>,
   snapshotRevision: number
 ): PositionSnapshot[] {
   const rows = new Map(snapshot.map(row => [positionSnapshotKey(row.symbol, row.side), row]));
   for (const [key, change] of changes) {
-    if (change.revision <= snapshotRevision) continue;
     if (!change.row || compareDecimal(change.row.quantity, '0') === 0) {
-      rows.delete(key);
+      const snapshotTime = parseQuantTime(rows.get(key)?.updateTime)?.getTime();
+      if (change.exchangeTime !== undefined && snapshotTime !== undefined && snapshotTime > 0) {
+        // A proven newer nonzero snapshot is a legitimate reopening, not this closed position.
+        if (snapshotTime <= change.exchangeTime) rows.delete(key);
+      } else if (change.revision > snapshotRevision) {
+        // No comparable timestamp: retain the existing request-revision merge semantics.
+        rows.delete(key);
+      }
       continue;
     }
+    if (change.revision <= snapshotRevision) continue;
     const latest = change.row;
     const snapshotRow = rows.get(key);
     rows.set(
@@ -465,7 +616,7 @@ export function mergePositionSymbolSnapshot(
   current: PositionSnapshot[],
   snapshot: PositionSnapshot[],
   symbol: string,
-  changes: ReadonlyMap<string, { revision: number; row?: PositionSnapshot }>,
+  changes: ReadonlyMap<string, PositionEventChange>,
   snapshotRevision: number
 ): PositionSnapshot[] {
   const matchesSymbol = (row: PositionSnapshot) => row.symbol.toUpperCase() === symbol.toUpperCase();

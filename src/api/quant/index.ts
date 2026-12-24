@@ -3,6 +3,7 @@ import type { AxiosPromise } from '@/utils/api-types';
 import request from '@/utils/request';
 import type {
   AccountSnapshot,
+  TerminalDisplaySnapshot,
   DailyAccountBaseline,
   CancelOrderForm,
   ClosePositionForm,
@@ -70,6 +71,8 @@ export const listTerminalPositions = (credentialId: string | number, symbol?: st
       if (error?.response?.status !== 404) throw error;
       return listPositions(credentialId, symbol, signal);
     });
+export const getTerminalDisplaySnapshot = (credentialId: string | number, signal?: AbortSignal): AxiosPromise<TerminalDisplaySnapshot | null> =>
+  request({ url: `/quant/terminal/position/${credentialId}`, method: 'get', params: { displayOnly: true }, signal });
 export const listOrders = (credentialId: string | number, symbol?: string, signal?: AbortSignal): AxiosPromise<OrderSnapshot[]> =>
   request({ url: `/quant/order/${credentialId}`, method: 'get', params: { symbol }, signal });
 export const listAccessibleOrders = (
@@ -155,6 +158,11 @@ export const startStrategyInstance = (strategyId: number | string, instanceId: n
   request({ url: `/quant/strategy/${strategyId}/instances/${instanceId}/start`, method: 'post' });
 export const stopStrategyInstance = (strategyId: number | string, instanceId: number | string) =>
   request({ url: `/quant/strategy/${strategyId}/instances/${instanceId}/stop`, method: 'post' });
+export const previewStrategyBindingConflicts = (data: {
+  strategyId?: number | string;
+  credentialIds: Array<number | string>;
+  symbolIds: Array<number | string>;
+}): AxiosPromise<string[]> => request({ url: '/quant/strategy/binding-conflicts', method: 'post', data });
 export const preflightStrategy = (id: number | string): AxiosPromise<StrategyPreflightResult> =>
   request({ url: '/quant/strategy/' + id + '/preflight', method: 'get' });
 export const listStrategyAccounts = (id: number | string): AxiosPromise<StrategyAccountBinding[]> =>

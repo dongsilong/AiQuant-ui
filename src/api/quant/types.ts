@@ -78,6 +78,14 @@ export interface AccountSnapshot {
   unrealizedPnl: string;
 }
 
+/** Last verified account-position pair; display only, never authority for trade actions. */
+export interface TerminalDisplaySnapshot {
+  account: AccountSnapshot;
+  positions: PositionSnapshot[];
+  verifiedAt: string;
+  displayOnly: true;
+}
+
 export interface DailyAccountBaseline {
   equity: string;
   observedAt: string;
@@ -105,6 +113,8 @@ export interface PositionSnapshot {
   maximumReturnRate?: string;
   takeProfitPrice?: string;
   stopLossPrice?: string;
+  /** Exchange position fact update time, not HTTP response time. */
+  updateTime?: string | number | null;
   /** Only the terminal REST response supplies an authoritative projection. */
   ladder?: TerminalPositionLadder | null;
 }
