@@ -275,3 +275,25 @@ describe('terminal table horizontal scrolling', () => {
     expect(compiledTemplate()).toContain('scrollbar-always-on');
   });
 });
+
+it('labels unattributed peaks as observations and hydrates plain snapshots without copying a ladder identity', () => {
+  const source = readTerminalSource();
+  expect(compiledTemplate()).toContain('本次观察');
+  expect(source).toContain('positionObservationPeakKey(credentialId.value, item)');
+  expect(source).toContain('seedPositionObservationPeaks(positionReturnRatePeaks.value');
+  expect(source).not.toContain('retainVerifiedPositionLadders');
+  expect(source).toContain('position.ladder === undefined');
+});
+
+it('invalidates browser observations and stale market samples when the market stream alone disconnects', () => {
+  const source = readTerminalSource();
+  const close = source.slice(source.indexOf('function closeMarketStream()'), source.indexOf('function scheduleAccountHydration'));
+  const reconnect = source.slice(source.indexOf('const reconnect = () => {'), source.indexOf('for (let start = 0;'));
+  expect(close).not.toContain('positionReturnRatePeaks.value = new Map()');
+  expect(reconnect).toContain('positionReturnRatePeaks.value = new Map()');
+  expect(reconnect).toContain('positionMarketMarks.value = new Map()');
+  expect(reconnect).toContain("markPrice: ''");
+  expect(reconnect).toContain("streamStatus.value = 'DISCONNECTED'");
+  expect(reconnect).toContain('closeMarketStream()');
+  expect(source).toContain('positionObservationPeak(metrics.returnRate, observedPeak)');
+});

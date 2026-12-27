@@ -15,6 +15,25 @@ export const notificationStatuses: Record<string, string> = {
   FAILED: '发送失败'
 };
 export const operationTypes: Record<string, string> = { OPEN: '开仓', CLOSE: '平仓', CANCEL: '撤单' };
+// 只细化历史及新日志中笼统的请求原因；操作和方向来自同一条记录，不猜测触发信号或成交事实。
+export const tradeDecisionReason = (row: { reason?: string; operation?: string; direction?: string; idempotencyKey?: string }): string => {
+  if (row.reason?.trim() !== '执行请求') return row.reason ?? '-';
+  if (row.operation === 'OPEN' || row.operation === 'CLOSE') {
+    const action = row.operation === 'OPEN' ? '开' : '平';
+    const request = row.direction === 'LONG' ? action + '多仓执行请求'
+      : row.direction === 'SHORT' ? action + '空仓执行请求' : action + '仓执行请求（方向未确认）';
+    if (row.operation === 'CLOSE') {
+      // 两种保留标识均可能来自硬止损或阶梯退出，不能据此前缀推断具体触发比例。
+      if (/^dualhedge-stop-trigger:[1-9]\d*:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.idempotencyKey ?? ''))
+        return '保护兜底：' + request;
+      if (/^dh-exit:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.idempotencyKey ?? ''))
+        return '策略实时退出：' + request;
+    }
+    return request;
+  }
+  return '交易执行请求（操作未确认）';
+};
+
 export const executionStatuses: Record<string, string> = {
   PENDING: '待确认',
   CONFIRMED: '已确认',

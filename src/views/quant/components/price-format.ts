@@ -108,9 +108,10 @@ export const cacheQuantSymbolTickSize = (symbol: string | undefined, tickSize: u
 export const formatQuantPrice = (symbol: string | undefined, value: unknown): string =>
   formatPriceByTickSize(value, symbol ? symbolTickSizes.get(symbol.toUpperCase()) : undefined);
 
-export const formatQuantTablePrice = (symbol: string | undefined, value: unknown): string => {
+export const formatQuantTablePrice = (symbol: string | undefined, value: unknown, displayFallbackPrecision?: number): string => {
   const key = symbol?.toUpperCase();
-  return formatPriceByTickSize(value, key ? symbolTickSizes.get(key) : undefined, key ? symbolPricePrecisions.get(key) : undefined, true);
+  return formatPriceByTickSize(value, key ? symbolTickSizes.get(key) : undefined,
+    (key ? symbolPricePrecisions.get(key) : undefined) ?? displayFallbackPrecision, true);
 };
 
 export const priceScaleFromTickSize = (tickSize: unknown): number | undefined => priceScale(tickSize);

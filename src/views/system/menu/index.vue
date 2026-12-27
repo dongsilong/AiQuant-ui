@@ -343,7 +343,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="deleteDialog.visible" :title="deleteDialog.title" destroy-on-close append-to-bod width="750px">
+    <el-dialog v-model="deleteVisible" :title="deleteTitle" destroy-on-close append-to-bod width="750px">
       <el-tree
         ref="menuTreeRef"
         class="tree-border"
@@ -593,6 +593,7 @@ const {
   openDialog: openDeleteDialog,
   closeDialog: closeDeleteDialog
 } = useDialogState('级联删除菜单');
+const { visible: deleteVisible, title: deleteTitle } = toRefs(deleteDialog);
 
 /** 级联删除按钮操作 */
 const handleCascadeDelete = () => {

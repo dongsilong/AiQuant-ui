@@ -17,7 +17,7 @@ import {
   positionLadderMetrics,
   needsPositionLadderHydration,
   positionSnapshotKey,
-  retainVerifiedPositionLadders,
+  positionObservationPeak, positionObservationPeakKey, retainPositionObservationPeaks, seedPositionObservationPeaks,
   protectionPrices,
   replayProtectionSnapshot,
   createBalanceHydrator, createSnapshotFence, readTerminalPages, positionHydrationDue,
@@ -121,54 +121,84 @@ describe('realtime slope telemetry source and readiness', () => {
 });
 
 describe('position maximum return calculation', () => {
+  const ladder = { positionId: 'current-position', cycleKey: 'current-cycle', maximumReturnRate: '16.14', highestStep: 2, confirmedProtectionStep: 2, triggerPrice: '2.1' };
+  const verified = { ...position, ladder };
   const history = {
-    credentialId: 'account-1',
-    symbol: 'PUMPUSDT',
-    direction: 'LONG',
-    entryPrice: '2',
-    initialPositionQty: '100',
-    initialMargin: '20',
-    maximumReturnRate: '12.5',
-    highestPriceSinceEntry: '2.2',
-    lowestPriceSinceEntry: '1.9'
+    id: 'current-state', credentialId: 'account-1', positionId: ladder.positionId, positionCycleKey: ladder.cycleKey,
+    symbol: 'PUMPUSDT', direction: 'LONG', entryPrice: '2', initialPositionQty: '100', initialMargin: '20',
+    maximumReturnRate: '16.14', highestPriceSinceEntry: '2.2', lowestPriceSinceEntry: '1.9'
   };
 
-  it('uses the persisted peak from Binance-style return-rate samples instead of reconstructing it from trade-price extrema', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [history])).toBe('12.5');
+  it('excludes a different position cycle even when account, side, symbol and entry price match', () => {
+    expect(positionMaximumReturnRate(verified, 'account-1', [
+      { ...history, positionId: 'old-position', positionCycleKey: 'old-cycle', maximumReturnRate: '22.15' },
+      history
+    ], '12')).toBe('16.14');
   });
 
-  it('uses the persisted return-rate peak for a short position', () => {
-    expect(
-      positionMaximumReturnRate({ ...position, side: 'SHORT', quantity: '-100' }, 'account-1', [
-        { ...history, direction: 'SHORT' }
-      ])
-    ).toBe('12.5');
+  it('uses the verified MARK field and never merges the browser peak into a managed position', () => {
+    expect(positionMaximumReturnRate({ ...verified, ladder: { ...ladder, markMaximumReturnRate: '16.14' } },
+      'account-1', [{ ...history, maximumReturnRate: '22.15' }], '22.15')).toBe('16.14');
   });
 
-  it('never reports a maximum below the currently displayed return rate', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [history], '105')).toBe('105');
+  it('keeps legacy contract-price ladder separate from MARK and preserves precise text', () => {
+    const oldPolicy = { ...ladder, maximumReturnRate: '100', markMaximumReturnRate: '1.000000000000000002' };
+    expect(positionMaximumReturnRate({ ...position, ladder: oldPolicy }, 'account-1', [], '200')).toBe('1.000000000000000002');
+    expect(positionLadderMetrics({ ...position, ladder: oldPolicy }).maximumReturnRate).toBe('100');
   });
 
-  it('compares return-rate peaks beyond IEEE-754 precision', () => {
-    expect(
-      positionMaximumReturnRate(position, 'account-1', [
-        { ...history, maximumReturnRate: '1.000000000000000001' }
-      ], '1.000000000000000002')
-    ).toBe('1.000000000000000002');
+  it('uses exact old-server history for the short side and rejects identity, account and side mismatches', () => {
+    const short = { ...verified, side: 'SHORT', quantity: '-100' };
+    expect(positionMaximumReturnRate(short, 'account-1', [
+      { ...history, direction: 'SHORT', maximumReturnRate: '16.14' },
+      { ...history, maximumReturnRate: '99' },
+      { ...history, direction: 'SHORT', credentialId: 'other', maximumReturnRate: '99' },
+      { ...history, direction: 'SHORT', positionId: 'other', maximumReturnRate: '99' },
+      { ...history, direction: 'SHORT', positionCycleKey: 'other', maximumReturnRate: '99' }
+    ], '105')).toBe('16.14');
   });
 
-  it('uses current return rate as the maximum until a higher live sample arrives', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [], '10')).toBe('10');
+  it('does not guess an unknown verified MARK peak or reconstruct from price extrema', () => {
+    expect(positionMaximumReturnRate({ ...verified, ladder: { ...ladder, markMaximumReturnRate: null } }, 'account-1', [history], '22.15')).toBeUndefined();
+    expect(positionMaximumReturnRate(verified, 'account-1', [{ ...history, maximumReturnRate: undefined, highestPriceSinceEntry: '2.5' }], '7')).toBeUndefined();
   });
 
-  it('does not derive the maximum from the strategy trade-price extrema', () => {
-    expect(positionMaximumReturnRate(position, 'account-1', [
-      { ...history, maximumReturnRate: undefined, highestPriceSinceEntry: '2.5' }
-    ], '7')).toBe('7');
+  it('unattributed positions show only the current observation and never same-price history', () => {
+    expect(positionMaximumReturnRate(position, 'account-1', [history], '10')).toBe('10');
+    expect(positionMaximumReturnRate(position, 'account-1', [history])).toBeUndefined();
+    expect(positionMaximumReturnRate(position, 'account-1', [], '-2')).toBe('0');
   });
 
-  it('does not attach a previous position peak to a new entry at a different price', () => {
-    expect(positionMaximumReturnRate({ ...position, entryPrice: '2.5' }, 'account-1', [history], '4')).toBe('4');
+  it('keeps an initial valid snapshot before any live MARK, including a negative return', () => {
+    expect(positionObservationPeak('3.25')).toBe('3.25');
+    expect(positionObservationPeak('-2')).toBe('-2');
+    expect(positionObservationPeak('bad')).toBeUndefined();
+    expect(positionObservationPeak('bad', '4.2')).toBe('4.2');
+    expect(positionObservationPeak('4.000000000000000002', '4.000000000000000001')).toBe('4.000000000000000002');
+    expect(positionObservationPeak('3.25', '8.1')).toBe('8.1');
+  });
+
+  it('retains the first valid snapshot through a lower subsequent MARK and advances only on a new peak', () => {
+    const initial = { ...position, unrealizedPnl: '3.25', margin: '100', ladder: null };
+    const key = positionObservationPeakKey('account-1', initial)!;
+    const seeded = seedPositionObservationPeaks(new Map(), 'account-1', [initial]);
+    expect(seeded.get(key)).toBe('3.25');
+    const lower = positionObservationPeak('2', seeded.get(key));
+    expect(lower).toBe('3.25');
+    expect(positionObservationPeak('4', lower)).toBe('4');
+    expect(seedPositionObservationPeaks(new Map([[key, '4']]), 'account-1', [initial]).get(key)).toBe('4');
+    expect(seedPositionObservationPeaks(new Map(), 'account-1', [verified]).size).toBe(0);
+  });
+
+  it('prunes observations on flat, account switch, quantity change and verified ownership', () => {
+    const k = positionObservationPeakKey('account-1', position)!;
+    const peaks = new Map([[k, '22.15']]);
+    expect(retainPositionObservationPeaks(peaks, 'account-1', [position]).get(k)).toBe('22.15');
+    expect(retainPositionObservationPeaks(peaks, 'account-1', []).size).toBe(0);
+    expect(retainPositionObservationPeaks(peaks, 'account-2', [position]).size).toBe(0);
+    expect(retainPositionObservationPeaks(peaks, 'account-1', [{ ...position, quantity: '1' }]).size).toBe(0);
+    expect(retainPositionObservationPeaks(peaks, 'account-1', [verified]).size).toBe(0);
+    expect(positionObservationPeakKey('account-1', verified)).toBeUndefined();
   });
 });
 
@@ -215,12 +245,9 @@ describe('authoritative terminal position ladder', () => {
     expect(needsPositionLadderHydration([fresh], refreshed)).toBe(false);
   });
 
-  it('retains the projection for a plain unchanged SSE snapshot but not for a different position', () => {
+  it('does not inherit verified identity from an identical plain SSE snapshot', () => {
     const withLadder = { ...position, ladder };
-    expect(retainVerifiedPositionLadders([{ ...position, entryPrice: '2.0000' }], [withLadder])[0].ladder).toEqual(ladder);
-    expect(retainVerifiedPositionLadders([{ ...position, quantity: '1' }], [withLadder])[0].ladder).toBeUndefined();
-    expect(retainVerifiedPositionLadders([{ ...position, side: 'SHORT' }], [withLadder])[0].ladder).toBeUndefined();
-    expect(retainVerifiedPositionLadders([{ ...position, ladder: null }], [withLadder])[0].ladder).toBeNull();
+    expect(mergePositionSnapshots([{ ...position, entryPrice: '2.0000' }], new Map(), 1)[0].ladder).toBeUndefined();
     expect(mergeAccountPosition(withLadder, { pa: '1' }).ladder).toBeNull();
     const reopened = new Map([[positionSnapshotKey(position.symbol, position.side), { revision: 2, row: position }]]);
     expect(mergePositionSnapshots([withLadder], reopened, 1)[0].ladder).toBeNull();

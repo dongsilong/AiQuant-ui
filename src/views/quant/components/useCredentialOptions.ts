@@ -17,6 +17,7 @@ export const useCredentialOptions = () => {
     placeholder: '请选择凭证用户',
     options: credentialOptions.value
   }));
+  const accountRunMode = (id: unknown) => credentials.value.find(credential => String(credential.id) === String(id))?.runMode;
   const accountName = (id: unknown) =>
     credentials.value.find(credential => String(credential.id) === String(id))?.accountName || '未知账户';
   // 后端凭证接口为分页查询：必须取完全部页，避免部分账户在筛选框中缺失。
@@ -35,5 +36,5 @@ export const useCredentialOptions = () => {
     } while (rows.length < total);
     credentials.value = rows;
   });
-  return { credentialFilter, accountName };
+  return { credentialFilter, accountName, accountRunMode };
 };

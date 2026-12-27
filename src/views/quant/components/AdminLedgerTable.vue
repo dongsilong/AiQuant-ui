@@ -6,12 +6,15 @@
           <div class="panel-heading"><h3>筛选条件</h3></div>
         </template>
         <el-form :inline="true" class="query-form" @submit.prevent="handleQuery">
-          <el-form-item v-for="filter in filters" :key="filter.key" :label="filter.label">
+          <el-form-item v-for="filter in filters" :key="filter.key" :label="filter.label" :error="filter.error">
             <el-select
               v-if="filter.type === 'select'"
               v-model="query[filter.key]"
               clearable
+              :filterable="filter.filterable"
+              :loading="filter.loading"
               :placeholder="filter.placeholder || '请选择'"
+              @visible-change="filter.onVisibleChange?.($event)"
             >
               <el-option
                 v-for="option in filter.options || []"
@@ -114,6 +117,10 @@ type LedgerFilter = {
   endKey?: string;
   placeholder?: string;
   options?: Array<{ label: string; value: string }>;
+  filterable?: boolean;
+  loading?: boolean;
+  error?: string;
+  onVisibleChange?: (visible: boolean) => void;
 };
 
 const props = defineProps<{
@@ -154,6 +161,7 @@ const load = async (automatic = false) => {
     applied.value = { ...query };
   }
   const requested = { ...(applied.value || query) };
+  // oxlint-disable-next-line unicorn/no-array-sort -- 仅排序新建临时数组，兼容旧版浏览器
   const entries = Object.entries(requested).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b));
   const key = JSON.stringify(entries);
   const scopeKey = JSON.stringify(entries.filter(([name]) => name !== 'pageNum' && name !== 'pageSize'));

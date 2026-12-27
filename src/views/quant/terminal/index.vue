@@ -266,7 +266,8 @@
               <el-table-column label="标记价最大回报率" min-width="130" align="center">
                 <template #default="scope">
                   {{
-                    scope.row.maximumReturnRate === undefined ? '-' : `${formatFixed(scope.row.maximumReturnRate, 2)}%`
+                    scope.row.maximumReturnRate === undefined ? (scope.row.ladder ? '待统计' : '-') :
+                      `${formatFixed(scope.row.maximumReturnRate, 2)}%${scope.row.maximumReturnRateObservedOnly ? '（本次观察）' : ''}`
                   }}
                 </template>
               </el-table-column>
@@ -412,7 +413,7 @@
           class="slope-table"
         >
           <el-table-column type="index" label="序号" align="center" width="55" />
-          <el-table-column label="交易对" width="110">
+          <el-table-column label="交易对" width="110" show-overflow-tooltip>
             <template #default="scope">
               <el-link type="primary" :underline="'never'" @click.stop="selectRowSymbol({ symbol: scope.row.symbol })">
                 {{ scope.row.symbol }}
@@ -423,7 +424,7 @@
           <!--<el-table-column label="参考开盘价" min-width="110">
             <template #default="scope">{{ format(scope.row.referencePrice) }}</template>
           </el-table-column>-->
-          <el-table-column label="当前价" min-width="90">
+          <el-table-column label="当前价" min-width="90" show-overflow-tooltip>
             <template #default="scope">
               <span :class="{ 'slope-cached-value': isSlopeCached(scope.row as SlopeRow) }"
                     :title="isSlopeCached(scope.row as SlopeRow) ? '上次有效行情，等待实时更新' : undefined">{{ isSlopeFresh(scope.row as SlopeRow)
@@ -528,7 +529,7 @@ import {
 import {
   accountTrade, accountStreamRetryDelay, parseBinanceAccountEvent, liveTradePage, protectionPrices, protectionPriceLines,
   updateProtectionOrders, replayProtectionSnapshot, createBalanceHydrator, createSnapshotFence, readTerminalPages, positionHydrationDue, mergeAccountPosition, mergePositionSnapshots, mergePositionSymbolSnapshot, needsPositionLadderHydration,
-  positionSnapshotKey, retainVerifiedPositionLadders, mergeTrades, positionMetrics, positionMaximumReturnRate, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
+  positionSnapshotKey, mergeTrades, positionMetrics, positionMaximumReturnRate, positionObservationPeak, positionObservationPeakKey, seedPositionObservationPeaks, positionLadderMetrics, aggregateLivePositionPnl, aggregateSnapshotPositionPnl,
   terminalMarketSubscriptions, updateOrders, exactCloseQuantity, slopeTelemetrySource, slopeStatusPresentation,
   resumeKlineLimit, mergeResumedKlines, maCrossCandleOpen, maCrossWindow, maCrossReading, maCrossMovement, formatMaCrossRate, type MaCrossWindow, type MaCrossReading, type MaCrossMovement, type PositionEventChange
 } from './terminal-data';
@@ -686,6 +687,14 @@ const slopeLoading = ref(false);
 const slopeStrategyId = ref<string | number>();
 const slopeIsMaCross = computed(() => strategies.value.some(item => String(item.id) === String(slopeStrategyId.value) && item.pluginCode === 'ma_cross_step'));
 const slopeRows = ref<SlopeRow[]>([]);
+const slopeRowsByMarket = computed(() => {
+  const index = new Map<string, SlopeRow>();
+  for (const row of slopeRows.value) {
+    const key = `${row.symbol}:${row.interval}`;
+    if (!index.has(key)) index.set(key, row);
+  }
+  return index;
+});
 const slopeLoadError = ref('');
 const slopeSymbolErrors = ref<string[]>([]);
 const strategyInstanceToggling = ref(new Set<string>());
@@ -817,8 +826,21 @@ watch(
   },
   { flush: 'sync' }
 );
+// A browser observation cannot survive a lost account stream, an account switch,
+// a disappeared row, or a quantity/entry/ownership transition without a cycle identity.
+watch(
+  () => [accountSnapshotAvailable.value, credentialId.value, ...positions.value.map(item => positionObservationPeakKey(credentialId.value, item))],
+  () => {
+    positionReturnRatePeaks.value = accountSnapshotAvailable.value
+      ? seedPositionObservationPeaks(positionReturnRatePeaks.value, credentialId.value, positions.value)
+      : new Map();
+  },
+  { flush: 'sync' }
+);
 watch(accountSnapshotAvailable, available => {
-  if (!available) lastValidUnrealizedPnl.value = undefined;
+  if (!available) {
+    lastValidUnrealizedPnl.value = undefined;
+  }
   else {
     accountSyncPending.value = false;
     cachedFunds.value = undefined;
@@ -877,13 +899,14 @@ const buildPositionRows = (rows: PositionSnapshot[], live: boolean) =>
       ? positionMarketMarks.value.get(item.symbol)?.price
       : item.symbol === symbol.value && streamStatus.value === 'CONNECTED' ? price.value?.markPrice : undefined
     );
-    const peakKey = `${credentialId.value}|${item.symbol.toUpperCase()}|${item.side.toUpperCase()}|${item.entryPrice}`;
-    const observedPeak = live ? positionReturnRatePeaks.value.get(peakKey) : undefined;
-    const returnRatePeak = compareDecimal(metrics.returnRate, observedPeak) === 1 ? metrics.returnRate : observedPeak;
+    const peakKey = positionObservationPeakKey(credentialId.value, item);
+    const observedPeak = live && peakKey !== undefined ? positionReturnRatePeaks.value.get(peakKey) : undefined;
+    const returnRatePeak = positionObservationPeak(metrics.returnRate, observedPeak);
     const ladder = positionLadderMetrics(item);
     return {
       ...metrics,
       maximumReturnRate: positionMaximumReturnRate(item, credentialId.value, live ? positionHistories.value : [], returnRatePeak),
+      maximumReturnRateObservedOnly: !item.ladder?.positionId || !item.ladder.cycleKey,
       ladderMaximumReturnRate: ladder.maximumReturnRate,
       highestStep: ladder.highestStep,
       confirmedProtectionStep: ladder.confirmedProtectionStep,
@@ -1562,8 +1585,9 @@ function applyEvent(e: any) {
       let changed = false;
       for (const position of matchingPositions) {
         const rate = positionMetrics(position, e.price).returnRate;
-        const key = `${credentialId.value}|${position.symbol.toUpperCase()}|${position.side.toUpperCase()}|${position.entryPrice}`;
-        if (rate !== undefined && (returnRatePeaks.has(key) ? compareDecimal(rate, returnRatePeaks.get(key)) === 1 : true)) {
+        const key = positionObservationPeakKey(credentialId.value, position);
+        if (accountSnapshotAvailable.value && key !== undefined && rate !== undefined &&
+            (returnRatePeaks.has(key) ? compareDecimal(rate, returnRatePeaks.get(key)) === 1 : true)) {
           returnRatePeaks.set(key, rate);
           changed = true;
         }
@@ -1692,6 +1716,12 @@ function connect() {
   const generation = dataGeneration;
   const reconnect = () => {
     if (generation !== dataGeneration) return;
+    streamStatus.value = 'DISCONNECTED';
+    // An unexpected outage invalidates browser observations and both market-mark sources.
+    // Planned chart switches preserve the existing observation window while account facts remain valid.
+    positionReturnRatePeaks.value = new Map();
+    positionMarketMarks.value = new Map();
+    if (price.value) price.value = { ...price.value, markPrice: '' };
     closeMarketStream();
     retryTimer = setTimeout(connect, 3000);
   };
@@ -1923,9 +1953,11 @@ function connectAccountStream() {
             void refreshPositionsAfterAccountReconnect();
           } else if (!accountSnapshotAvailable.value && event.positionsSnapshotAvailable && Array.isArray(event.positions) && positionReads.version() === positionBaseline && positionReads.accept(positionRead)) {
             positions.value = mergePositionSnapshots(
-              retainVerifiedPositionLadders(event.positions, positions.value), positionEventChanges, snapshotPositionRevision
+              event.positions, positionEventChanges, snapshotPositionRevision
             );
             accountSnapshotAvailable.value = true;
+            // A plain SSE row has no verified cycle identity; never copy the previous ladder by price.
+            if (positions.value.some(position => position.ladder === undefined)) scheduleAccountHydration(snapshotPositionRevision, true, true);
           } else if (!accountSnapshotAvailable.value && !event.positionsSnapshotSkipped && positionReads.eligible(positionRead)) {
             accountSnapshotAvailable.value = false;
           }
@@ -2219,8 +2251,8 @@ function connectSlopeStream() {
           slopeRows.value.forEach(row => { row.status = 'CONNECTED'; });
           return;
         }
-        if (!event.symbol) return;
-        const row = slopeRows.value.find(item => item.symbol === event.symbol && item.interval === event.interval);
+        if (!event.symbol || typeof event.symbol !== 'string' || typeof event.interval !== 'string') return;
+        const row = slopeRowsByMarket.value.get(`${event.symbol}:${event.interval}`);
         if (!row) return;
         // MA uses contract trades/current K-line, never MARK, for its moving averages.
         if (slopeIsMaCross.value && event.slopeReady === true && event.displaySource === 'MARK') return;

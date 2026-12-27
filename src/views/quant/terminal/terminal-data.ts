@@ -174,6 +174,7 @@ export function mergeResumedKlines(
     const live = rows.get(key);
     if (!live || live === before.get(key) || (row.closed && !live.closed)) rows.set(key, row);
   }
+  // oxlint-disable-next-line unicorn/no-array-sort -- 仅排序新建临时数组，兼容旧版浏览器
   return [...rows.entries()].sort(([a], [b]) => a - b).slice(-1000).map(([, row]) => row);
 }
 
@@ -384,34 +385,79 @@ export function aggregateLivePositionPnl(
   return total;
 }
 
-/** Return the highest Binance-style return-rate sample for this position cycle. */
+/** The verified projection is a single durable source for both display peaks.
+ * Older servers may omit the MARK field; only an exact-cycle history row can fill it.
+ * Unattributed positions have an observation only, never an inherited strategy peak. */
 export function positionMaximumReturnRate(
   position: PositionSnapshot,
   credentialId: string | number | undefined,
   histories: readonly StrategyPositionStateVO[],
-  currentReturnRate?: string
+  observedReturnRate?: string
 ): string | undefined {
-  const quantitySign = compareDecimal(position.quantity, '0');
-  const direction =
-    position.side === 'LONG' || position.side === 'SHORT'
-      ? position.side
-      : quantitySign === -1
-        ? 'SHORT'
-        : 'LONG';
-  const matching = histories.filter(
-    item =>
-      credentialId !== undefined &&
-      String(item.credentialId) === String(credentialId) &&
-      item.symbol?.toUpperCase() === position.symbol.toUpperCase() &&
-      item.direction?.toUpperCase() === direction &&
-      matchesPositionEntryPrice(position.entryPrice, item.entryPrice)
+  const ladder = position.ladder;
+  if (!ladder?.positionId || !ladder.cycleKey) {
+    return compareDecimal(observedReturnRate, observedReturnRate) === 0
+      ? (compareDecimal(observedReturnRate, '0') === -1 ? '0' : observedReturnRate)
+      : undefined;
+  }
+  if (ladder.markMaximumReturnRate !== undefined) {
+    const rate = ladder.markMaximumReturnRate;
+    return rate != null && compareDecimal(rate, rate) === 0 ? String(rate) : undefined;
+  }
+  const direction = position.side === 'LONG' || position.side === 'SHORT'
+    ? position.side : compareDecimal(position.quantity, '0') === -1 ? 'SHORT' : 'LONG';
+  const matching = histories.filter(item =>
+    credentialId !== undefined &&
+    String(item.credentialId) === String(credentialId) &&
+    String(item.positionId ?? '') === ladder.positionId &&
+    item.positionCycleKey === ladder.cycleKey &&
+    item.symbol?.toUpperCase() === position.symbol.toUpperCase() &&
+    item.direction?.toUpperCase() === direction &&
+    matchesPositionEntryPrice(position.entryPrice, item.entryPrice)
   );
-  const rates = matching
-    .map(item => item.maximumReturnRate)
-    .filter((rate): rate is string => compareDecimal(rate, rate) !== undefined);
-  if (compareDecimal(currentReturnRate, currentReturnRate) !== undefined) rates.push(currentReturnRate!);
-  if (!rates.length) return undefined;
-  return rates.reduce((peak, rate) => (compareDecimal(rate, peak)! > 0 ? rate : peak), '0');
+  const rates = matching.map(item => item.maximumReturnRate)
+    .filter((rate): rate is string => compareDecimal(rate, rate) === 0);
+  return rates.length ? rates.reduce((peak, rate) => compareDecimal(rate, peak) === 1 ? rate : peak, '0') : undefined;
+}
+
+/** An initial valid snapshot is an observation even before the first live MARK tick. */
+export function positionObservationPeak(current?: string, observed?: string): string | undefined {
+  const validCurrent = compareDecimal(current, current) === 0;
+  const validObserved = compareDecimal(observed, observed) === 0;
+  if (!validCurrent) return validObserved ? observed : undefined;
+  if (!validObserved) return current;
+  return compareDecimal(current, observed) === 1 ? current : observed;
+}
+
+/** Browser-only observations are never part of a verified strategy cycle. */
+export function positionObservationPeakKey(credentialId: string | number | undefined, position: PositionSnapshot): string | undefined {
+  const quantitySign = compareDecimal(position.quantity, '0');
+  if (credentialId === undefined || credentialId === null || credentialId === '' ||
+      (position.ladder?.positionId && position.ladder.cycleKey) ||
+      (quantitySign !== 1 && quantitySign !== -1)) return undefined;
+  return [credentialId, position.symbol.toUpperCase(), position.side.toUpperCase(), position.entryPrice, position.quantity].join('|');
+}
+
+export function retainPositionObservationPeaks(
+  peaks: ReadonlyMap<string, string>, credentialId: string | number | undefined, positions: readonly PositionSnapshot[]
+): Map<string, string> {
+  const keys = new Set(positions.map(position => positionObservationPeakKey(credentialId, position)));
+  return new Map([...peaks].filter(([key]) => keys.has(key)));
+}
+
+/** Seed each new unverified observation window from its valid initial account snapshot.
+ * Never re-seed an existing observed position or a verified strategy cycle. */
+export function seedPositionObservationPeaks(
+  peaks: ReadonlyMap<string, string>, credentialId: string | number | undefined, positions: readonly PositionSnapshot[]
+): Map<string, string> {
+  const next = retainPositionObservationPeaks(peaks, credentialId, positions);
+  for (const position of positions) {
+    const key = positionObservationPeakKey(credentialId, position);
+    if (key === undefined || next.has(key)) continue;
+    const rate = positionMetrics(position).returnRate;
+    if (compareDecimal(rate, rate) === 0) next.set(key, rate!);
+  }
+  return next;
 }
 
 /** Ladder values come from the terminal snapshot; never infer a strategy owner from prices. */
@@ -436,17 +482,6 @@ export function positionLadderMetrics(position: PositionSnapshot): {
 function samePositionFacts(a: PositionSnapshot, b: PositionSnapshot): boolean {
   return positionSnapshotKey(a.symbol, a.side) === positionSnapshotKey(b.symbol, b.side) &&
     compareDecimal(a.quantity, b.quantity) === 0 && compareDecimal(a.entryPrice, b.entryPrice) === 0;
-}
-
-/** The initial account SSE snapshot has no ladder fields; keep the REST projection only for an unchanged row. */
-export function retainVerifiedPositionLadders(snapshot: PositionSnapshot[], previous: PositionSnapshot[]): PositionSnapshot[] {
-  const rows = new Map(previous.map(row => [positionSnapshotKey(row.symbol, row.side), row]));
-  return snapshot.map(row => {
-    const old = rows.get(positionSnapshotKey(row.symbol, row.side));
-    return row.ladder === undefined && old?.ladder && samePositionFacts(row, old)
-      ? { ...row, ladder: old.ladder }
-      : row;
-  });
 }
 
 export function mergeAccountPosition(previous: PositionSnapshot | undefined, raw: RawFields): PositionSnapshot {

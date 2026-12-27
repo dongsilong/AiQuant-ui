@@ -95,6 +95,8 @@ export interface TerminalPositionLadder {
   positionId: string;
   cycleKey: string;
   maximumReturnRate?: string | number | null;
+  /** Persisted MARK peak for this exact position cycle; distinct from a legacy contract-price ladder. */
+  markMaximumReturnRate?: string | number | null;
   highestStep: number;
   confirmedProtectionStep: number;
   triggerPrice?: string | number | null;

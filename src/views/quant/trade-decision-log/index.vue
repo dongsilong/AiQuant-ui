@@ -21,7 +21,20 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="当前策略"><el-input v-model="query.strategyName" clearable /></el-form-item>
+        <el-form-item label="当前策略">
+          <el-select
+            v-model="query.strategyName"
+            clearable
+            filterable
+            :loading="strategyOptionsLoading"
+            :no-data-text="strategyOptionsError ? '策略加载失败，请重新打开' : '暂无策略'"
+            placeholder="请选择策略"
+            style="width: 260px"
+            @visible-change="loadStrategyOptions"
+          >
+            <el-option v-for="name in strategyNames" :key="name" :label="name" :value="name" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="交易对"><el-input v-model="query.symbol" clearable placeholder="BTCUSDT" /></el-form-item>
         <el-form-item label="运行模式">
           <el-select v-model="query.runMode" clearable style="width: 130px">
@@ -90,7 +103,9 @@
             <small v-if="row.price">（{{ row.priceKind === 'ACTUAL' ? '成交均价' : '参考价' }}）</small>
           </template>
         </el-table-column>
-        <el-table-column prop="reason" label="原因" min-width="260" show-overflow-tooltip />
+        <el-table-column prop="reason" label="原因" min-width="260" show-overflow-tooltip>
+          <template #default="{ row }">{{ tradeDecisionReason(row) }}</template>
+        </el-table-column>
         <el-table-column label="状态" min-width="100" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ statusLabel(row) }}</template>
         </el-table-column>
@@ -131,10 +146,11 @@
 </template>
 <script setup lang="ts">
 import type { TradeDecisionLog, TradeDecisionQuery } from '@/api/quant/trade-decision-log';
-import { displayDecimal } from '../components/ledger-display';
+import { displayDecimal, tradeDecisionReason } from '../components/ledger-display';
 import { useLedgerLiveRefresh } from '../components/use-ledger-live-refresh';
 import { useCredentialOptions } from '../components/useCredentialOptions';
 import { getTradeDecisionLog, listTradeDecisionLogs } from '@/api/quant/trade-decision-log';
+import { listStrategies } from '@/api/quant';
 import { useDict } from '@/utils/dict';
 import { ensureQuantSymbolTickSizes, formatQuantPrice } from '../components/price-format';
 import { formatQuantTime, getQuantTimeZone } from '@/utils/quant-time';
@@ -142,6 +158,39 @@ import { formatQuantTime, getQuantTimeZone } from '@/utils/quant-time';
 const { quant_run_mode, quant_position_direction } = toRefs<any>(useDict('quant_run_mode', 'quant_position_direction'));
 
 const { credentialFilter } = useCredentialOptions();
+
+const strategyNames = ref<string[]>([]);
+const strategyOptionsLoading = ref(false);
+const strategyOptionsError = ref(false);
+const loadStrategyOptions = async (visible: boolean) => {
+  if (!visible || strategyOptionsLoading.value) return;
+  strategyOptionsLoading.value = true;
+  strategyOptionsError.value = false;
+  try {
+    const names = new Set<string>();
+    let pageNum = 1;
+    let loaded = 0;
+    const pageSize = 100;
+    while (true) {
+      const { data } = await listStrategies({ pageNum, pageSize });
+      if (!Array.isArray(data?.rows)) throw new Error('Invalid strategy list');
+      for (const strategy of data.rows) {
+        if (typeof strategy.strategyName === 'string' && strategy.strategyName.trim()) names.add(strategy.strategyName);
+      }
+      loaded += data.rows.length;
+      if (!data.rows.length || loaded >= Number(data.total ?? loaded)) break;
+      pageNum++;
+    }
+    // Preserve filters for log rows that represent a manual close or unconfirmed strategy ownership.
+    names.add('手动操作');
+    names.add('外部交易／策略未确认');
+    strategyNames.value = [...names];
+  } catch {
+    strategyOptionsError.value = true;
+  } finally {
+    strategyOptionsLoading.value = false;
+  }
+};
 
 
 const statuses: Record<string, string> = {
@@ -245,6 +294,7 @@ const showDetail = async (id: string) => {
 };
 const detailValue = (key: keyof TradeDecisionLog) => {
   if (key === 'status' && detail.value) return statusLabel(detail.value);
+  if (key === 'reason' && detail.value) return tradeDecisionReason(detail.value);
   if (key === 'price' && detail.value) return formatQuantPrice(detail.value.symbol, detail.value.price);
   if (['eventTime', 'lastTime', 'tradeTime', 'klineTime'].includes(key)) return formatQuantTime(detail.value?.[key]);
   if (['amount', 'price', 'quantity', 'margin', 'angle', 'threshold'].includes(key))
